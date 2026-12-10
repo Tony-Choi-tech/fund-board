@@ -1,0 +1,55 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cd *)",
+      "Bash(ls *)",
+      "Bash(cat *)",
+      "Bash(head *)",
+      "Bash(tail *)",
+      "Bash(wc *)",
+      "Bash(grep *)",
+      "Bash(cut *)",
+      "Bash(sort *)",
+      "Bash(sed *)",
+      "Bash(echo *)",
+      "Bash(mkdir *)",
+      "Bash(date *)",
+      "Bash(netstat *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git branch *)",
+      "Bash(git fetch *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git stash *)",
+      "Bash(git checkout *)",
+      "Bash(python *)",
+      "Bash(.venv/Scripts/python *)",
+      "Bash(npx vitest *)",
+      "Bash(npm run *)",
+      "Bash(npm test *)",
+      "Bash(agent-browser *)",
+      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File ./backup.ps1 *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Edit(./reference/**)"
+    ],
+    "ask": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean *)",
+      "Bash(git merge *)",
+      "Bash(git branch -D *)",
+      "Bash(pip install *)",
+      "Bash(npm install *)",
+      "Bash(npm i *)",
+      "PowerShell(Remove-Item *)",
+      "PowerShell(Stop-Process *)"
+    ],
+    "defaultMode": "acceptEdits"
+  }
+}

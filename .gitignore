@@ -1,0 +1,33 @@
+# Office 임시 · 잠금 파일
+~$*
+
+# 환경변수 · API 키
+.env
+.env.*
+!.env.example
+
+# 공개 저장소다 — 참고 자료와 비공개 메모는 통째로 올리지 않는다
+reference/
+비공개/
+
+# 모은 자료 (DB 파일) — 다시 받을 수 있으므로 올리지 않는다
+*.sqlite
+*.sqlite3
+*.db
+data/
+
+# Python · Node
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+dist/
+
+# 작업 중 임시 (브레인스토밍 시안 · 에이전트 작업 기록)
+.superpowers/
+
+# OS · 에디터
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
