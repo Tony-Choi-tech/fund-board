@@ -382,7 +382,7 @@ SOURCES = [
     Source('fintech', '한국핀테크지원센터', 'https://fintech.or.kr/web/board/boardContentsListPage.do?board_id=3', 'gov',
            ['https://fintech.or.kr/web/board/boardContentsList.do?board_id=3'], fintech),
     Source('kvic', '한국벤처투자', 'https://www.kvic.or.kr/notice/kvic-notice/investment-business-notice', 'news',
-           ['https://www.kvic.or.kr/notice/kvic-notice/investment-business-notice'], kvic, private='보안 인증서 문제로 읽지 못함'),
+           ['https://www.kvic.or.kr/notice/kvic-notice/investment-business-notice'], kvic),
     Source('maru', 'MARU', 'https://asan-nanum.org/news/notice/', 'invest', ['https://asan-nanum.org/news/notice/'], maru),
 
     Source('sparkclaw', '스파크클로', 'https://www.sparkclaw.co.kr/', 'invest', ['https://www.sparkclaw.co.kr/'],
@@ -421,10 +421,10 @@ BY_HAND = [
 LINKS = [
     ('TIPS', 'https://www.jointips.or.kr', '약관이 복사를 막음'),
     ('디캠프', 'https://dcamp.kr', '약관이 복사를 막음'),
-    ('중소기업 기술개발(SMTECH)', 'https://www.smtech.go.kr/front/ifg/no/notice02_list.do', '약관이 복사를 막음'),
-    ('정보통신기획평가원(IITP)', 'https://www.iitp.kr', '수집을 막아 둠'),
-    ('신용보증기금', 'https://www.kodit.co.kr', '수집을 막아 둠'),
-    ('창조경제혁신센터', 'https://ccei.creativekorea.or.kr', '수집을 막아 둠'),
-    ('서울테크노파크', 'https://www.seoultp.or.kr', '수집을 막아 둠'),
+    ('중소기업 기술개발(SMTECH)', 'https://www.smtech.go.kr/front/ifg/no/notice02_list.do', '약관이 복사를 막음. 공고 상당수는 기업마당으로 들어옴'),
+    ('정보통신기획평가원(IITP)', 'https://www.iitp.kr', '수집을 막아 둠. R&D 공고는 IRIS로 들어옴'),
+    ('신용보증기금', 'https://www.kodit.or.kr', '수집을 막아 둠. 일부 공고는 기업마당으로 들어옴'),
+    ('창조경제혁신센터', 'https://ccei.creativekorea.or.kr', '수집을 막아 둠. 공고 상당수는 기업마당과 K-Startup으로 들어옴'),
+    ('서울테크노파크', 'https://www.seoultp.or.kr', '수집을 막아 둠. 일부 공고는 기업마당으로 들어옴'),
     ('블루포인트', 'https://bluepoint.ac/contact/apply', '화면을 프로그램이 읽지 못함'),
 ]

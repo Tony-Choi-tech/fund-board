@@ -15,6 +15,8 @@ GAP = defaultdict(lambda: 2, {'www.primer.kr': 5})  # robots.txt가 더 긴 간�
 
 _tls = ssl.create_default_context()
 _tls.set_ciphers('DEFAULT@SECLEVEL=1')  # 일부 공공기관 서버가 옛 암호 방식만 받는다. 인증서 확인은 그대로 한다.
+# 한국벤처투자 서버가 빠뜨리고 보내는 중간 인증서를 채운다. shortcut: 2027-11-02에 끝남, 그 전에 서버가 고쳐졌는지 보고 지우거나 바꿈
+_tls.load_verify_locations(Path(__file__).with_name('thawte-tls-rsa-ca-g1.pem'))
 _locks = defaultdict(threading.Lock)
 _last = defaultdict(float)
 
