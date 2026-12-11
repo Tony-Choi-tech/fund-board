@@ -1,0 +1,16 @@
+# 시험용: 공고 사이트가 GitHub 서버의 접속을 받아 주는지 한 번 확인한다
+name: reach-test
+on:
+  push:
+    branches: [reach-test]
+permissions:
+  contents: read
+jobs:
+  reach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 reach_test.py
