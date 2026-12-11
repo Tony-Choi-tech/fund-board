@@ -1,0 +1,46 @@
+# 공고를 모아 웹 화면으로 올린다. 공고 시간은 한국 시각 7시, 11시, 15시, 19시 23분쯤이며 GitHub 사정으로 늦어질 수 있다
+name: 공고 모아 웹에 올리기
+on:
+  schedule:
+    - cron: '23 22,2,6,10 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['app/**', 'web/**', 'requirements.txt', '.github/workflows/publish.yml']
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: publish
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.up.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - run: pip install -r requirements.txt
+      # 먼저 모은 자료를 이어 쓴다. 이미 읽은 공고문을 다시 열지 않고, 새로 온 공고를 가려낸다
+      - uses: actions/cache@v6
+        with:
+          path: data/web.sqlite3
+          key: board-${{ github.run_id }}
+          restore-keys: board-
+      - run: python -m app.publish data/web.sqlite3 site
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          WEB_KEY: ${{ secrets.WEB_KEY }}
+          PYTHONUTF8: '1'
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: up
+        uses: actions/deploy-pages@v5

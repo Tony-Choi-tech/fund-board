@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fund-board</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+<script type="module" src="app.js"></script>
+</head>
+<body data-view="hike">
+<svg hidden>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4 4"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.500v15l12-7.500z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.500 5v14M15.500 5v14"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</svg>
+
+<header>
+  <a class="brand" href="#">fund-board</a>
+  <nav aria-label="화면">
+    <a href="#" data-to="hike">하이킹</a>
+    <a href="#list" data-to="list">목록</a>
+    <a href="#sources" data-to="sources">출처</a>
+    <a href="#share" data-to="share">함께 보기</a>
+  </nav>
+  <p id="collected" role="status"></p>
+  <button id="collect" class="btn" popovertarget="companies">지금 수집</button>
+</header>
+
+<div id="companies" popover aria-label="회사 고르기">
+  <p>어느 회사에 맞는 공고를 볼지 고름</p>
+  <ul></ul>
+  <button class="btn line add">회사 추가</button>
+  <p class="here-only">조건과 표시는 이 브라우저에만 저장됨. 다른 기기에서는 따로 정해야 함</p>
+</div>
+
+<main id="hike" aria-label="하이킹 화면">
+  <div id="scene" tabindex="0" role="application" aria-label="마감이 가까운 공고가 깃발로 서 있는 언덕길. 화살표 키로 깃발을 옮기고 엔터로 자세히 봄"></div>
+  <h1 id="headline"></h1>
+  <div id="tip" hidden></div>
+  <article id="card" hidden aria-live="polite">
+    <p class="card-top"><span class="days"></span><span class="org"></span></p>
+    <h2></h2>
+    <p class="due"></p>
+    <p class="target"></p>
+    <div class="row">
+      <a class="btn hot" target="_blank" rel="noopener noreferrer">공고 열기</a>
+      <button class="btn line more">자세히</button>
+      <button class="btn line out">제외</button>
+      <button class="round star" aria-label="관심"><svg><use href="#i-star"/></svg></button>
+    </div>
+  </article>
+  <div id="empty" hidden>
+    <p>지금 마감이 잡힌 공고가 없음</p>
+    <button class="btn">지금 수집</button>
+  </div>
+  <div class="dock">
+    <button id="walk" class="round" aria-label="멈추기"><svg><use href="#i-pause"/></svg></button>
+    <div class="pills floating" data-kinds></div>
+    <a class="btn" href="#list">목록으로 보기</a>
+  </div>
+</main>
+
+<main id="list">
+  <div class="title-row">
+    <h1>공고 목록</h1>
+    <p id="summary"></p>
+  </div>
+  <div class="tabs" role="tablist" aria-label="마감 방식"></div>
+  <div class="tools">
+    <div class="pills" data-kinds></div>
+    <label class="search"><svg><use href="#i-search"/></svg><input id="q" type="search" placeholder="단체나 공고 이름으로 찾기" aria-label="찾기"></label>
+  </div>
+  <table>
+    <thead><tr><th>남은 날</th><th>종류</th><th>단체</th><th>공고</th><th>마감</th><th>표시</th><th><span class="hush">제외</span></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p id="none" hidden></p>
+  <button id="folded" class="btn line" aria-expanded="false" hidden></button>
+</main>
+
+<main id="sources">
+  <h1>출처</h1>
+  <p class="lead">단체마다 마지막으로 모은 때와 결과임. 실패해도 예전에 모은 공고는 그대로 남음.</p>
+  <table>
+    <thead><tr><th>단체</th><th>상태</th><th>마지막 성공</th><th>읽은 글</th></tr></thead>
+    <tbody id="source-rows"></tbody>
+  </table>
+  <h2>바로가기만 두는 곳</h2>
+  <p class="lead">약관이나 사이트 설정 때문에 자동으로 모으지 않음. 직접 열어 확인해야 함.</p>
+  <ul id="links"></ul>
+</main>
+
+<main id="share">
+  <h1>함께 보기</h1>
+  <p class="lead">켜 두면 같은 회사 회선에 있는 사람이 주소만으로 공고를 봄. 이 PC가 켜져 있는 동안만 열리고, 사이트를 다시 켜면 꺼진 채로 시작함.</p>
+  <p class="lead">동료는 보기만 함. 관심, 지원함, 제외, 메모는 보이지 않음.</p>
+  <dl></dl>
+  <div class="row">
+    <button class="btn open"></button>
+    <button class="btn line copy">주소 복사</button>
+  </div>
+  <p class="saved" role="status"></p>
+</main>
+
+<div id="undo" popover="manual" role="status"></div>
+
+<dialog id="detail" aria-labelledby="d-title">
+  <button class="round close" aria-label="닫기"><svg><use href="#i-close"/></svg></button>
+  <p class="card-top"><span class="days"></span><span class="org"></span></p>
+  <h2 id="d-title"></h2>
+  <p class="changed chip warn" hidden></p>
+  <dl></dl>
+  <p class="text"></p>
+  <div class="row">
+    <a class="btn hot" target="_blank" rel="noopener noreferrer">공고 열기</a>
+    <button class="btn line" data-mark="star">관심</button>
+    <button class="btn line" data-mark="applied">지원함</button>
+    <button class="btn line" data-mark="hidden">제외</button>
+  </div>
+  <div class="also"></div>
+  <div class="fields">
+    <label>마감일 직접 적기<input type="date" data-field="my_due"></label>
+    <label>종류 고치기<select data-field="my_kind">
+      <option value="">자동</option><option value="invest">투자사 모집</option><option value="gov">지원사업</option><option value="event">행사</option><option value="news">소식</option>
+    </select></label>
+    <label class="wide">메모<textarea rows="4" maxlength="2000" data-field="memo"></textarea></label>
+  </div>
+  <p class="saved" role="status"></p>
+</dialog>
+
+<dialog id="invite" aria-labelledby="i-title">
+  <h2 id="i-title">초대받은 사람만 볼 수 있음</h2>
+  <p class="lead">받은 초대 주소를 그대로 열거나 아래에 붙여 넣으면 됨. 한 번 열면 이 브라우저는 기억함.</p>
+  <form class="fields">
+    <label class="wide">초대 주소<input name="address" required autocomplete="off"></label>
+    <div class="row wide"><button class="btn hot">공고 보기</button></div>
+  </form>
+  <p class="saved bad" role="status"></p>
+</dialog>
+
+<dialog id="company" aria-labelledby="c-title">
+  <button class="round close" aria-label="닫기"><svg><use href="#i-close"/></svg></button>
+  <h2 id="c-title"></h2>
+  <p class="lead">여기에 적은 것에 맞춰 공고를 고름. 맞지 않는 것이 분명한 공고만 접고, 지우지는 않음.</p>
+  <form class="fields">
+    <label class="wide">회사 이름<input name="name" required maxlength="40" autocomplete="off"></label>
+    <label>본사 지역<select name="region"></select></label>
+    <label>설립일<input name="founded" type="date" min="1950-01-01"></label>
+    <fieldset class="wide" data-many="trades"><legend>하는 일</legend><p>고르면 다른 업종만 뽑는 공고를 접음</p><div class="picks"></div></fieldset>
+    <label class="wide">찾는 낱말<textarea name="words" rows="2" maxlength="500" placeholder="예: AI, 바우처, 해외 진출"></textarea><small>쉼표로 나눠 적음. 이 낱말이 있는 공고에 표시가 붙고, 따로 모아 볼 수 있음</small></label>
+    <label class="wide">빼는 낱말<textarea name="avoid" rows="2" maxlength="500" placeholder="예: 예비창업, 전시회"></textarea><small>이 낱말이 있는 공고는 접음</small></label>
+    <fieldset class="wide" data-many="also"><legend>이런 공고도 보기</legend><p>보통은 회사가 신청할 수 없어 접어 두는 것들임</p><div class="picks"></div></fieldset>
+    <div class="row wide">
+      <button class="btn hot">저장하고 공고 보기</button>
+      <button type="button" class="btn line drop">회사 지우기</button>
+    </div>
+  </form>
+  <p class="saved" role="status"></p>
+</dialog>
+</body>
+</html>

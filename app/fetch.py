@@ -1,0 +1,60 @@
+"""웹 주소를 예의 있게 연다: 같은 사이트에는 한 번에 하나씩, 간격을 두고."""
+import os
+import re
+import ssl
+import threading
+import time
+import urllib.request
+from collections import defaultdict
+from pathlib import Path
+from urllib.parse import quote, unquote, urlsplit
+
+AGENT = 'Mozilla/5.0 (compatible; personal-notice-reader)'
+LIMIT = 5_000_000
+GAP = defaultdict(lambda: 2, {'www.primer.kr': 5})  # robots.txt가 더 긴 간격을 요구하는 곳
+
+_tls = ssl.create_default_context()
+_tls.set_ciphers('DEFAULT@SECLEVEL=1')  # 일부 공공기관 서버가 옛 암호 방식만 받는다. 인증서 확인은 그대로 한다.
+_locks = defaultdict(threading.Lock)
+_last = defaultdict(float)
+
+
+def fetch(url):
+    host = urlsplit(url).netloc
+    with _locks[host]:
+        time.sleep(max(0, _last[host] + GAP[host] - time.monotonic()))
+        try:
+            request = urllib.request.Request(url, headers={'User-Agent': AGENT})
+            with urllib.request.urlopen(request, timeout=15, context=_tls) as r:
+                body = r.read(LIMIT + 1)
+        finally:
+            _last[host] = time.monotonic()
+    if len(body) > LIMIT:
+        raise ValueError('화면이 5MB보다 큼')
+    for charset in ('utf-8-sig', 'cp949'):
+        try:
+            return body.decode(charset)
+        except UnicodeDecodeError:
+            pass
+    return body.decode('utf-8', 'replace')
+
+
+def read_text(path):
+    """메모장이 어떤 방식으로 저장했든 읽는다."""
+    body = path.read_bytes()
+    for charset in ('utf-16',) if body[:2] in (b'\xff\xfe', b'\xfe\xff') else ('utf-8-sig', 'cp949'):
+        try:
+            return body.decode(charset)
+        except UnicodeDecodeError:
+            pass
+    return body.decode('utf-8', 'replace')
+
+
+def api_key(name):
+    """.env에 적은 인증키. 주소에 넣을 수 있게 바꿔 돌려준다. 없으면 빈 글자."""
+    key = os.environ.get(name, '')
+    env = Path(__file__).parent.parent / '.env'
+    if not key and env.exists():
+        found = re.search(rf'^[ \t]*{name}[ \t]*=[ \t]*(\S.*?)[ \t\r]*$', read_text(env), re.M)
+        key = found[1].strip('"\'') if found else ''
+    return quote(unquote(key), safe='')

@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 860" width="1280" height="860" font-family="'Malgun Gothic', sans-serif">
+<rect x="0" y="0" width="1280" height="860" rx="0" fill="#F6F9F6" stroke="none"/>
+<rect x="0" y="0" width="1280" height="64" rx="0" fill="#FFFFFF" stroke="#D5DFD7"/>
+<text x="32" y="40" font-size="20" fill="#4E7D5B" font-weight="700" text-anchor="start">fund-board</text>
+<text x="190" y="40" font-size="16" fill="#22312A" font-weight="700" text-anchor="start">소식</text>
+<rect x="188" y="60" width="36" height="4" rx="0" fill="#4E7D5B" stroke="none"/>
+<text x="262" y="40" font-size="16" fill="#6B7A70" font-weight="400" text-anchor="start">공고</text>
+<text x="334" y="40" font-size="16" fill="#6B7A70" font-weight="400" text-anchor="start">투자사</text>
+<text x="1090" y="40" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="end">마지막 수집 12월 10일 16:50</text>
+<rect x="1112" y="16" width="136" height="34" rx="8" fill="#4E7D5B" stroke="none"/>
+<text x="1180" y="38" font-size="14" fill="#FFFFFF" font-weight="700" text-anchor="middle">지금 수집</text>
+<rect x="32" y="84" width="264" height="72" rx="8" fill="#FFFFFF" stroke="#D5DFD7"/>
+<text x="52" y="131" font-size="30" fill="#4E7D5B" font-weight="700" text-anchor="start">6</text>
+<text x="90" y="126" font-size="14" fill="#22312A" font-weight="400" text-anchor="start">지난번 이후 새 소식</text>
+<rect x="312" y="84" width="264" height="72" rx="8" fill="#FFFFFF" stroke="#D5DFD7"/>
+<text x="332" y="131" font-size="30" fill="#4E7D5B" font-weight="700" text-anchor="start">1</text>
+<text x="370" y="126" font-size="14" fill="#22312A" font-weight="400" text-anchor="start">7일 안 마감</text>
+<rect x="592" y="84" width="264" height="72" rx="8" fill="#FFFFFF" stroke="#D5DFD7"/>
+<text x="612" y="131" font-size="30" fill="#4E7D5B" font-weight="700" text-anchor="start">2</text>
+<text x="650" y="126" font-size="14" fill="#22312A" font-weight="400" text-anchor="start">지금 모집·접수 중</text>
+<rect x="32" y="176" width="60" height="32" rx="16" fill="#4E7D5B" stroke="#4E7D5B"/>
+<text x="62.0" y="197" font-size="13" fill="#FFFFFF" font-weight="600" text-anchor="middle">전체</text>
+<rect x="100" y="176" width="60" height="32" rx="16" fill="#FFFFFF" stroke="#D5DFD7"/>
+<text x="130.0" y="197" font-size="13" fill="#22312A" font-weight="600" text-anchor="middle">모집</text>
+<rect x="168" y="176" width="60" height="32" rx="16" fill="#FFFFFF" stroke="#D5DFD7"/>
+<text x="198.0" y="197" font-size="13" fill="#22312A" font-weight="600" text-anchor="middle">행사</text>
+<rect x="236" y="176" width="92" height="32" rx="16" fill="#FFFFFF" stroke="#D5DFD7"/>
+<text x="282.0" y="197" font-size="13" fill="#22312A" font-weight="600" text-anchor="middle">펀드·선정</text>
+<rect x="336" y="176" width="60" height="32" rx="16" fill="#FFFFFF" stroke="#D5DFD7"/>
+<text x="366.0" y="197" font-size="13" fill="#22312A" font-weight="600" text-anchor="middle">공지</text>
+<rect x="404" y="176" width="74" height="32" rx="16" fill="#FFFFFF" stroke="#D5DFD7"/>
+<text x="441.0" y="197" font-size="13" fill="#22312A" font-weight="600" text-anchor="middle">관심만</text>
+<rect x="32" y="224" width="824" height="548" rx="8" fill="#FFFFFF" stroke="#D5DFD7"/>
+<text x="56" y="260" font-size="14" fill="#4E7D5B" font-weight="700" text-anchor="start">TIPS</text>
+<rect x="56" y="270" width="44" height="20" rx="10" fill="#E6F0E8" stroke="none"/>
+<text x="78" y="284" font-size="11" fill="#4E7D5B" font-weight="600" text-anchor="middle">행사</text>
+<text x="180" y="260" font-size="15" fill="#22312A" font-weight="600" text-anchor="start">Small E&amp;A 행사</text>
+<text x="180" y="283" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="start">팁스타운 S2 · 12월 16일 개최</text>
+<text x="786" y="260" font-size="13" fill="#22312A" font-weight="700" text-anchor="end">12월 13일 마감</text>
+<text x="786" y="283" font-size="13" fill="#4E7D5B" font-weight="700" text-anchor="end">3일 남음</text>
+<text x="822" y="269" font-size="20" fill="#4E7D5B" font-weight="400" text-anchor="middle">☆</text>
+<line x1="32" x2="856" y1="304" y2="304" stroke="#D5DFD7"/>
+<text x="56" y="340" font-size="14" fill="#4E7D5B" font-weight="700" text-anchor="start">프라이머</text>
+<rect x="56" y="350" width="44" height="20" rx="10" fill="#E6F0E8" stroke="none"/>
+<text x="78" y="364" font-size="11" fill="#4E7D5B" font-weight="600" text-anchor="middle">모집</text>
+<text x="180" y="340" font-size="15" fill="#22312A" font-weight="600" text-anchor="start">배치 30기 · 크리에이터 이코노미 파운더 3기 모집</text>
+<text x="180" y="363" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="start">아이디어 단계와 법인 설립 전도 지원 가능</text>
+<text x="786" y="340" font-size="13" fill="#22312A" font-weight="700" text-anchor="end">12월 31일 마감</text>
+<text x="786" y="363" font-size="13" fill="#4E7D5B" font-weight="700" text-anchor="end">21일 남음</text>
+<text x="822" y="349" font-size="20" fill="#4E7D5B" font-weight="400" text-anchor="middle">★</text>
+<line x1="32" x2="856" y1="384" y2="384" stroke="#D5DFD7"/>
+<text x="56" y="420" font-size="14" fill="#4E7D5B" font-weight="700" text-anchor="start">한국벤처투자</text>
+<rect x="56" y="430" width="78" height="20" rx="10" fill="#E6F0E8" stroke="none"/>
+<text x="95" y="444" font-size="11" fill="#4E7D5B" font-weight="600" text-anchor="middle">펀드·선정</text>
+<text x="180" y="420" font-size="15" fill="#22312A" font-weight="600" text-anchor="start">2026년 LP 성장펀드(Track 2) 3차 출자사업 서류심사 결과</text>
+<text x="180" y="443" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="start">어느 투자사가 새 펀드를 받는지 볼 수 있음</text>
+<text x="786" y="420" font-size="13" fill="#22312A" font-weight="400" text-anchor="end">12월 9일 게시</text>
+<text x="822" y="429" font-size="20" fill="#4E7D5B" font-weight="400" text-anchor="middle">☆</text>
+<line x1="32" x2="856" y1="464" y2="464" stroke="#D5DFD7"/>
+<text x="56" y="500" font-size="14" fill="#4E7D5B" font-weight="700" text-anchor="start">벤처스퀘어</text>
+<rect x="56" y="510" width="44" height="20" rx="10" fill="#E6F0E8" stroke="none"/>
+<text x="78" y="524" font-size="11" fill="#4E7D5B" font-weight="600" text-anchor="middle">모집</text>
+<text x="180" y="500" font-size="15" fill="#22312A" font-weight="600" text-anchor="start">2027년 서울창업성장센터 운영사업 입주기업 모집 공고</text>
+<text x="180" y="523" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="start">마감일은 원문에서 확인</text>
+<text x="786" y="500" font-size="13" fill="#22312A" font-weight="400" text-anchor="end">12월 9일 게시</text>
+<text x="822" y="509" font-size="20" fill="#4E7D5B" font-weight="400" text-anchor="middle">☆</text>
+<line x1="32" x2="856" y1="544" y2="544" stroke="#D5DFD7"/>
+<text x="56" y="580" font-size="14" fill="#4E7D5B" font-weight="700" text-anchor="start">IBK창공</text>
+<rect x="56" y="590" width="44" height="20" rx="10" fill="#E6F0E8" stroke="none"/>
+<text x="78" y="604" font-size="11" fill="#4E7D5B" font-weight="600" text-anchor="middle">행사</text>
+<text x="180" y="580" font-size="15" fill="#22312A" font-weight="600" text-anchor="start">[광주] 서남권 지역도약 IR</text>
+<text x="180" y="603" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="start">창공 소식 게시판</text>
+<text x="786" y="580" font-size="13" fill="#22312A" font-weight="400" text-anchor="end">12월 7일 게시</text>
+<text x="822" y="589" font-size="20" fill="#4E7D5B" font-weight="400" text-anchor="middle">☆</text>
+<line x1="32" x2="856" y1="624" y2="624" stroke="#D5DFD7"/>
+<text x="56" y="660" font-size="14" fill="#4E7D5B" font-weight="700" text-anchor="start">한국벤처투자</text>
+<rect x="56" y="670" width="78" height="20" rx="10" fill="#E6F0E8" stroke="none"/>
+<text x="95" y="684" font-size="11" fill="#4E7D5B" font-weight="600" text-anchor="middle">펀드·선정</text>
+<text x="180" y="660" font-size="15" fill="#22312A" font-weight="600" text-anchor="start">지역모펀드 2026년 출자사업 선정 결과</text>
+<text x="180" y="683" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="start">경북 · 전남 · 충남 지역 펀드</text>
+<text x="786" y="660" font-size="13" fill="#22312A" font-weight="400" text-anchor="end">12월 3일 게시</text>
+<text x="822" y="669" font-size="20" fill="#4E7D5B" font-weight="400" text-anchor="middle">☆</text>
+<line x1="32" x2="856" y1="704" y2="704" stroke="#D5DFD7"/>
+<rect x="33" y="705" width="822" height="66" rx="7" fill="#F6F9F6" stroke="none"/>
+<text x="56" y="743" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="start">▸ 채용 · 입찰 글 3건 접어 둠</text>
+<text x="832" y="743" font-size="13" fill="#4E7D5B" font-weight="600" text-anchor="end">펼쳐 보기</text>
+<rect x="880" y="84" width="368" height="270" rx="8" fill="#FFFFFF" stroke="#D5DFD7"/>
+<text x="904" y="116" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="start">선택한 소식</text>
+<text x="904" y="146" font-size="17" fill="#22312A" font-weight="700" text-anchor="start">프라이머 배치 30기 모집</text>
+<text x="904" y="178" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="start">접수</text>
+<text x="952" y="178" font-size="13" fill="#22312A" font-weight="400" text-anchor="start">12월 1일 ~ 12월 31일 21시</text>
+<text x="904" y="204" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="start">대상</text>
+<text x="952" y="204" font-size="13" fill="#22312A" font-weight="400" text-anchor="start">창업자 · 예비창업자</text>
+<text x="904" y="230" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="start">신청</text>
+<text x="952" y="230" font-size="13" fill="#22312A" font-weight="400" text-anchor="start">홈페이지에서 신청서 제출</text>
+<rect x="904" y="246" width="76" height="30" rx="15" fill="#E6F0E8" stroke="#4E7D5B"/>
+<text x="942" y="266" font-size="13" fill="#4E7D5B" font-weight="600" text-anchor="middle">관심</text>
+<rect x="988" y="246" width="76" height="30" rx="15" fill="#FFFFFF" stroke="#D5DFD7"/>
+<text x="1026" y="266" font-size="13" fill="#22312A" font-weight="600" text-anchor="middle">지원함</text>
+<rect x="1072" y="246" width="76" height="30" rx="15" fill="#FFFFFF" stroke="#D5DFD7"/>
+<text x="1110" y="266" font-size="13" fill="#22312A" font-weight="600" text-anchor="middle">안 함</text>
+<rect x="904" y="288" width="208" height="34" rx="8" fill="#FFFFFF" stroke="#D5DFD7"/>
+<text x="916" y="310" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="start">메모 적기</text>
+<rect x="1124" y="288" width="100" height="34" rx="8" fill="#4E7D5B" stroke="none"/>
+<text x="1174" y="310" font-size="13" fill="#FFFFFF" font-weight="700" text-anchor="middle">원문 열기</text>
+<rect x="880" y="374" width="368" height="398" rx="8" fill="#FFFFFF" stroke="#D5DFD7"/>
+<text x="904" y="406" font-size="15" fill="#22312A" font-weight="700" text-anchor="start">출처 상태</text>
+<circle cx="910" cy="435" r="5" fill="#8CC5A0" stroke="#4E7D5B" stroke-width="1.5"/>
+<text x="926" y="440" font-size="14" fill="#22312A" font-weight="400" text-anchor="start">TIPS</text>
+<text x="1224" y="440" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="end">정상</text>
+<circle cx="910" cy="469" r="5" fill="#8CC5A0" stroke="#4E7D5B" stroke-width="1.5"/>
+<text x="926" y="474" font-size="14" fill="#22312A" font-weight="400" text-anchor="start">한국벤처투자</text>
+<text x="1224" y="474" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="end">정상</text>
+<circle cx="910" cy="503" r="5" fill="#8CC5A0" stroke="#4E7D5B" stroke-width="1.5"/>
+<text x="926" y="508" font-size="14" fill="#22312A" font-weight="400" text-anchor="start">IBK창공</text>
+<text x="1224" y="508" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="end">정상</text>
+<circle cx="910" cy="537" r="5" fill="#8CC5A0" stroke="#4E7D5B" stroke-width="1.5"/>
+<text x="926" y="542" font-size="14" fill="#22312A" font-weight="400" text-anchor="start">아산나눔재단 MARU</text>
+<text x="1224" y="542" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="end">정상</text>
+<circle cx="910" cy="571" r="5" fill="#8CC5A0" stroke="#4E7D5B" stroke-width="1.5"/>
+<text x="926" y="576" font-size="14" fill="#22312A" font-weight="400" text-anchor="start">디캠프</text>
+<text x="1224" y="576" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="end">정상</text>
+<circle cx="910" cy="605" r="5" fill="#8CC5A0" stroke="#4E7D5B" stroke-width="1.5"/>
+<text x="926" y="610" font-size="14" fill="#22312A" font-weight="400" text-anchor="start">프라이머</text>
+<text x="1224" y="610" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="end">정상</text>
+<circle cx="910" cy="639" r="5" fill="#8CC5A0" stroke="#4E7D5B" stroke-width="1.5"/>
+<text x="926" y="644" font-size="14" fill="#22312A" font-weight="400" text-anchor="start">벤처스퀘어</text>
+<text x="1224" y="644" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="end">정상</text>
+<circle cx="910" cy="673" r="5" fill="#FFFFFF" stroke="#4E7D5B" stroke-width="1.5"/>
+<text x="926" y="678" font-size="14" fill="#22312A" font-weight="400" text-anchor="start">핀테크지원센터</text>
+<text x="1224" y="678" font-size="13" fill="#22312A" font-weight="700" text-anchor="end">실패 · 다시 시도</text>
+<text x="904" y="728" font-size="12" fill="#6B7A70" font-weight="400" text-anchor="start">창조경제혁신센터 · 신용보증기금은</text>
+<text x="904" y="748" font-size="12" fill="#6B7A70" font-weight="400" text-anchor="start">수집을 막고 있어 링크만 둠</text>
+<text x="32" y="808" font-size="13" fill="#6B7A70" font-weight="400" text-anchor="start">시안임. 2026년 12월 10일에 확인한 실제 소식을 예로 넣었고, 건수와 출처 상태는 보기용 예시임.</text>
+</svg>

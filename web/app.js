@@ -1,0 +1,462 @@
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const el = (tag, props = {}, ...kids) => {
+  const { data, ...rest } = props;
+  const node = Object.assign(document.createElement(tag), rest);
+  Object.assign(node.dataset, data);
+  node.append(...kids.filter(k => k !== null && k !== undefined));
+  return node;
+};
+
+const KINDS = { invest: '투자사 모집', gov: '지원사업', event: '행사', news: '소식' };
+const PILLS = { all: '전체', match: '낱말 맞음', soon: '7일 안', invest: '모집', gov: '지원사업', event: '행사' };
+const TABS = { date: '마감 있음', quick: '빨리 신청', always: '언제나 신청', unknown: '마감 확인 필요', news: '소식', mine: '내 표시', out: '제외함' };
+
+let items = [];
+let status = { sources: [], links: [], companies: [] };
+let now = '';
+let company = Number(localStorage.getItem('company')) || 0;  // 보고 있는 회사. 이 화면에서만 기억한다
+let filter = 'all';
+let tab = 'date';
+let showFolded = false;
+let openId = null;
+const listeners = [];
+const shared = window.SNAPSHOT;  // 동료가 보는 화면에만 들어 있다
+const web = 'web' in document.body.dataset ? await import('./local.js') : null;  // 인터넷에 올린 화면에서는 서버 대신 답한다
+
+// ── 계산 ────────────────────────────────────────────
+const dayNumber = iso => Date.parse(iso.slice(0, 10) + 'T00:00Z') / 864e5;
+const daysLeft = i => (i.due_type === 'date' ? dayNumber(i.due) - dayNumber(now) : null);
+const daysText = i => {
+  const d = daysLeft(i);
+  if (d === null) return { quick: '빨리', always: '상시', unknown: '확인', none: i.kind === 'invest' ? '대기' : '소식' }[i.due_type];
+  return i.ended ? '마감' : d === 0 ? '오늘' : `${d}일`;
+};
+const isSoon = i => i.due_type === 'date' && !i.ended && daysLeft(i) <= 7;
+const tone = i => (i.ended ? 'news' : isSoon(i) ? 'soon' : i.kind);
+const dateText = iso => {
+  const [, y, m, d, h, min] = iso.match(/(\d+)-(\d+)-(\d+)(?:T(\d+):(\d+))?/);
+  const year = y === now.slice(0, 4) ? '' : `${y}년 `;
+  return `${year}${+m}월 ${+d}일${h ? ` ${+h}시${+min ? ` ${+min}분` : ''}` : ''}`;
+};
+const dueText = i => ({
+  date: () => dateText(i.due), quick: () => '예산이나 인원이 차면 끝남', always: () => '상시 접수',
+  unknown: () => '원문에서 확인', none: () => (i.kind === 'invest' ? '일정 나오지 않음' : '마감 없음'),
+}[i.due_type]());
+const notYet = i => i.due_type === 'date' && i.start && i.start > (i.start.includes('T') ? now : now.slice(0, 10));
+const foldWhy = i => (i.hidden || mine(i) ? '' : i.fold);  // 제외한 공고는 접지 않고 '제외함'에만 둔다
+const listed = i => !i.hidden && !foldWhy(i);
+const tabOf = i => (i.due_type === 'none' ? (i.kind === 'invest' ? 'always' : 'news') : i.due_type);
+const fits = i => filter === 'all' || (filter === 'soon' ? isSoon(i) : filter === 'match' ? i.words.length > 0 : i.kind === filter);
+const byDue = (a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : a.id - b.id);
+const byNew = (a, b) => ((b.posted || b.first_seen) > (a.posted || a.first_seen) ? 1 : -1);
+
+const flags = (kind = filter) => {
+  const keep = filter;
+  filter = kind;
+  const out = items.filter(i => i.due_type === 'date' && !i.ended && !i.applied && listed(i) && fits(i)).sort(byDue);
+  filter = keep;
+  return out;
+};
+
+// ── 서버와 주고받기 ─────────────────────────────────────
+async function ask(path, body) {
+  if (web) return web.ask(path, body);
+  const r = await fetch(path, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error);
+  return data;
+}
+
+const current = () => status.companies.find(c => c.id === company);
+
+let loaded = { at: 0, day: '' };
+function loadShared() {
+  // 화면을 열어 둔 채 날이 바뀌어도 남은 날은 오늘을 기준으로 센다
+  now = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 16);
+  ({ status, company } = shared);
+  items = shared.items.filter(i => i.due_type !== 'date' || i.due >= (i.due.includes('T') ? now : now.slice(0, 10)));
+  for (const i of items) i.new = i.new && i.first_seen.slice(0, 10) === now.slice(0, 10);
+  loaded = { at: Date.now(), day: new Date().toDateString() };
+  draw();
+}
+
+async function load() {
+  if (shared) return loadShared();
+  const asked = company;
+  const [a, b] = await Promise.all([ask(`/api/items?company=${asked}`), ask('/api/status')]);
+  if (asked !== company) return;  // 기다리는 사이 다른 회사를 골랐다
+  ({ items, now, company } = a);
+  status = b;
+  if (filter === 'match' && !current()?.words) filter = 'all';
+  loaded = { at: Date.now(), day: new Date().toDateString() };
+  draw();
+}
+
+let timer;
+let version;
+async function watch() {
+  clearTimeout(timer);
+  if (shared) {
+    if (loaded.day !== new Date().toDateString()) return location.reload();
+    timer = setTimeout(watch, 600000);
+    return;
+  }
+  try {
+    const was = status.collecting;
+    const before = status.last;
+    status = await ask('/api/status');
+    if (version && status.version !== version && !$('dialog[open], :popover-open')) return location.reload();  // 화면 파일이 바뀌면 스스로 새로 연다
+    version = version || status.version;
+    // 날이 바뀌거나 마감 시각이 지나면 남은 날도 달라지므로 새 공고가 없어도 다시 읽는다
+    const old = Date.now() - loaded.at > 300000 || loaded.day !== new Date().toDateString();
+    if (old || status.last !== before || was !== status.collecting) await load();
+    drawHeader();
+  } catch {
+    $('#collected').textContent = web ? '공고를 읽지 못함. 잠시 뒤 다시 열어 볼 것' : '연결이 끊김. 실행.bat을 다시 열어야 함';
+  }
+  timer = setTimeout(watch, status.collecting ? 1500 : web ? 600000 : 30000);
+}
+
+async function collectNow() {
+  status.collecting = true;
+  drawHeader();
+  try {
+    const { started } = await ask('/api/collect', {});
+    if (!started) {
+      status.collecting = false;
+      drawHeader();
+      $('#collected').textContent = `${current()?.name}, 10분 안에 모은 공고에서 골랐음`;
+      clearTimeout(timer);
+      timer = setTimeout(watch, 4000);
+      return;
+    }
+  } catch { /* 아래 watch가 상태를 알려 준다 */ }
+  clearTimeout(timer);
+  timer = setTimeout(watch, 1000);
+}
+
+async function saveMark(id, fields, who = company) {
+  await ask('/api/mark', { id, company: who, ...fields });
+  await load();
+}
+
+// ── 그리기 ───────────────────────────────────────────
+const icon = name => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.append(document.createElementNS('http://www.w3.org/2000/svg', 'use'));
+  svg.firstChild.setAttribute('href', `#i-${name}`);
+  return svg;
+};
+
+function drawHeader() {
+  const failed = status.sources.filter(s => s.ok === false && s.error !== '인증키 필요').length;
+  const last = status.last && (status.last.slice(0, 10) === now.slice(0, 10) ? status.last.slice(11) : dateText(status.last));
+  const name = current() ? `${current().name}, ` : '';
+  $('#collected').textContent = name + (status.collecting ? '공고를 모으는 중' : last ? `${last}에 수집함${failed ? `, ${failed}곳 실패` : ''}` : '아직 모은 적 없음');
+  $('#collect').textContent = web ? (status.untouched ? '내 조건 정하기' : '내 조건') : status.collecting ? '수집 중' : '지금 수집';
+}
+
+function drawPills() {
+  for (const box of $$('[data-kinds]')) {
+    const onHike = !!box.closest('#hike');
+    const pool = onHike ? null : items.filter(i => !foldWhy(i) && inTab(i));
+    box.replaceChildren(...Object.entries(PILLS).filter(([k]) => k !== 'match' || current()?.words).map(([k, name]) => {
+      const keep = filter;
+      filter = k;
+      const n = onHike ? flags(k).length : pool.filter(fits).length;
+      filter = keep;
+      const b = el('button', { type: 'button', onclick: () => setFilter(k) }, k === 'all' ? null : el('span', { className: `dot ${k}` }), `${name} ${n}`);
+      b.setAttribute('aria-pressed', filter === k);
+      return b;
+    }));
+  }
+}
+
+const mine = i => !!(i.star || i.applied || i.memo || i.my_due);
+const inTab = i => (tab === 'out' ? !!i.hidden : !i.hidden && (tab === 'mine' ? mine(i) : !i.ended && tabOf(i) === tab));
+
+function chips(i) {
+  const out = [];
+  if (i.new) out.push(el('span', { className: 'chip' }, '새로 옴'));
+  if (i.prev_due && !i.ended) out.push(el('span', { className: 'chip warn' }, '마감 바뀜'));
+  if (notYet(i)) out.push(el('span', { className: 'chip check' }, '접수 전'));
+  if (i.star) out.push(el('span', { className: 'chip star-on' }, '관심'));
+  if (i.applied) out.push(el('span', { className: 'chip applied' }, '지원함'));
+  if (i.words.length) out.push(el('span', { className: 'chip match' }, i.words.join(', ')));
+  if (foldWhy(i)) out.push(el('span', { className: 'chip' }, foldWhy(i)));
+  return out;
+}
+
+function row(i) {
+  const noTime = i.due_type === 'date' && !i.due.includes('T') && !i.ended;
+  const button = el('button', { type: 'button', className: 'open' }, i.title);
+  const out = el('button', { type: 'button', className: 'out' }, i.hidden ? '되돌리기' : '제외');
+  out.setAttribute('aria-label', `${i.title} ${out.textContent}`);
+  out.onclick = e => { e.stopPropagation(); exclude(i, i.hidden ? 0 : 1, out.closest('tr')); };
+  return el('tr', { onclick: () => select(i.id) },
+    el('td', { className: isSoon(i) ? 'soon' : '' }, daysText(i)),
+    el('td', {}, el('span', { className: `dot ${i.kind}` }), KINDS[i.kind]),
+    el('td', {}, i.org), el('td', {}, button),
+    el('td', {}, dueText(i), noTime ? el('small', {}, '시각은 원문 확인') : null,
+      i.due_type !== 'date' && i.posted ? el('small', {}, `${dateText(i.posted)} 게시`) : null),
+    el('td', {}, ...chips(i)),
+    el('td', {}, out));
+}
+
+let undoTimer;
+async function exclude(i, on, from) {
+  const at = $$('#rows tr').indexOf(from);
+  const say = (text, button) => {
+    $('#undo').replaceChildren(el('span', {}, text), ...(button ? [button] : []));
+    $('#undo').showPopover();
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(() => $('#undo').hidePopover(), 8000);
+  };
+  const who = company;
+  i = items.find(x => x.id === i.id) || i;  // 되돌리기를 누르기 전에 목록을 새로 읽었을 수 있다
+  i.hidden = on;  // 여러 건을 잇달아 제외할 수 있게 저장을 기다리지 않고 바로 뺀다
+  draw();
+  const left = $$('#rows .out');
+  if (at >= 0) left[Math.min(at, left.length - 1)]?.focus({ preventScroll: true });
+  say(`${on ? '제외함' : '되돌림'}: ${i.title}`, el('button', { type: 'button', onclick: () => exclude(i, on ? 0 : 1) }, on ? '되돌리기' : '다시 제외'));
+  try {
+    await ask('/api/mark', { id: i.id, company: who, hidden: on });
+  } catch (e) {
+    say(`저장하지 못함: ${e.message}`);
+    await load().catch(() => {});
+  }
+}
+
+function drawList() {
+  const all = items.filter(i => !foldWhy(i));
+  const fresh = all.filter(i => !i.hidden);
+  const soon = fresh.filter(i => isSoon(i) && !i.applied).length;
+  $('#summary').textContent = `7일 안 마감 ${soon}건, 오늘 새로 온 공고 ${fresh.filter(i => i.new).length}건`;
+  const keep = tab;
+  $('.tabs').replaceChildren(...Object.entries(TABS).filter(([k]) => !shared || (k !== 'mine' && k !== 'out')).map(([k, name]) => {
+    tab = k;
+    const b = el('button', { type: 'button', role: 'tab', onclick: () => { tab = k; showFolded = false; draw(); } }, `${name} ${all.filter(inTab).length}`);
+    b.setAttribute('aria-selected', k === keep);
+    return b;
+  }));
+  tab = keep;
+  const q = $('#q').value.trim().toLowerCase();
+  const order = tab === 'date' ? byDue : tab === 'mine' ? (a, b) => (a.due || '9').localeCompare(b.due || '9') : byNew;
+  const found = items.filter(i => inTab(i) && fits(i) && `${i.title} ${i.org}`.toLowerCase().includes(q)).sort(order);
+  const shown = found.filter(i => !foldWhy(i));
+  const folded = found.filter(foldWhy);
+  $('#rows').replaceChildren(...[...shown, ...(showFolded ? folded : [])].map(row));
+  $('#none').hidden = shown.length > 0;
+  $('#none').textContent = q ? '찾는 공고가 없음. 다른 낱말이나 다른 마감 방식에서 찾아볼 것' : '여기에 해당하는 공고가 없음';
+  $('#folded').hidden = !folded.length;
+  $('#folded').textContent = showFolded ? `접힌 공고 ${folded.length}건 숨기기` : `접힌 공고 ${folded.length}건 보기`;
+  $('#folded').setAttribute('aria-expanded', showFolded);
+}
+
+function drawSources() {
+  $('#source-rows').replaceChildren(...status.sources.map(s => el('tr', {},
+    el('td', {}, el('a', { href: s.home, target: '_blank', rel: 'noopener noreferrer' }, s.name)),
+    el('td', {}, s.ok ? '정상' : el('span', { className: `chip ${s.error === '인증키 필요' ? 'check' : 'warn'}` }, s.ok === null ? '아직 모으지 않음' : s.error)),
+    el('td', {}, s.last_ok ? `${dateText(s.last_ok.slice(0, 10))} ${s.last_ok.slice(11)}` : '없음'),
+    el('td', {}, s.last_ok ? `${s.last_count}건` : ''))));
+  $('#links').replaceChildren(...status.links.map(l => el('li', {}, el('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, l.name), el('span', {}, l.why))));
+}
+
+function drawShare() {
+  const on = status.office;
+  $('#share dl').replaceChildren(...[['상태', on ? '켜짐' : '꺼짐'], ['주소', on]].filter(f => f[1]).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
+  $('#share .open').textContent = on ? '사내에서 보기 끄기' : '사내에서 보기 켜기';
+  $('#share .copy').hidden = !on;
+}
+
+function shareNote(text, bad) {
+  $('#share .saved').className = bad ? 'saved bad' : 'saved';
+  $('#share .saved').textContent = text;
+}
+
+const fillTop = (root, i) => {
+  $('.days', root).textContent = daysText(i);
+  $('.days', root).className = `days ${tone(i)}`;
+  $('.org', root).textContent = i.org;
+  $('h2', root).textContent = i.title;
+  $('a.btn', root).href = i.url;
+};
+
+function drawDetail() {
+  const i = items.find(x => x.id === openId);
+  const d = $('#detail');
+  if (!i) return d.open && d.close();
+  fillTop(d, i);
+  $('.changed', d).hidden = !i.prev_due;
+  if (i.prev_due) $('.changed', d).textContent = `마감이 ${dateText(i.prev_due)}에서 바뀜`;
+  const facts = [['마감', dueText(i) + (i.due_type === 'date' && !i.due.includes('T') ? ' (시각은 원문 확인)' : '')],
+    ['접수 시작', i.start && dateText(i.start)], ['종류', KINDS[i.kind]], ['대상', i.target], ['지역', i.region], ['게시일', i.posted && dateText(i.posted)],
+    ['출처', status.sources.find(s => s.id === i.source)?.name]];
+  $('dl', d).replaceChildren(...facts.filter(f => f[1]).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
+  $('.text', d).textContent = i.summary || '';
+  $('.also', d).replaceChildren(...(i.also.length ? ['다른 곳에도 올라옴:', ...i.also.map(a => el('a', { href: a.url, target: '_blank', rel: 'noopener noreferrer' }, a.org))] : []));
+  for (const b of $$('[data-mark]', d)) b.setAttribute('aria-pressed', !!i[b.dataset.mark]);
+  for (const f of $$('[data-field]', d)) if (f !== document.activeElement) f.value = i[f.dataset.field].slice(0, f.type === 'date' ? 10 : undefined);
+}
+
+function draw() {
+  drawHeader();
+  drawPills();
+  drawList();
+  drawSources();
+  if (!shared && !web) drawShare();
+  if ($('#detail').open) drawDetail();
+  listeners.forEach(f => f());
+}
+
+// ── 조작 ────────────────────────────────────────────
+function setFilter(k) {
+  filter = k;
+  draw();
+}
+
+function select(id) {
+  openId = id;
+  $('#detail .saved').textContent = '';
+  $('#detail').showModal();
+  drawDetail();
+}
+
+async function saveField(fields, id = openId, who = company) {
+  const note = $('#detail .saved');
+  try {
+    await saveMark(id, fields, who);
+    note.className = 'saved';
+    note.textContent = '저장함';
+  } catch (e) {
+    note.className = 'saved bad';
+    note.textContent = `저장하지 못함: ${e.message}`;
+  }
+}
+
+// ── 회사 ────────────────────────────────────────────
+function drawCompanies() {
+  $('#companies ul').replaceChildren(...status.companies.map(c => {
+    const pick = el('button', { className: 'btn line', onclick: () => chooseCompany(c.id) }, c.name);
+    pick.setAttribute('aria-pressed', c.id === company);
+    const edit = el('button', { className: 'round', onclick: () => editCompany(c) }, icon('edit'));
+    edit.setAttribute('aria-label', `${c.name} 고치기`);
+    return el('li', {}, pick, edit);
+  }));
+}
+
+async function chooseCompany(id) {
+  $('#companies').hidePopover();
+  company = id;
+  localStorage.setItem('company', id);
+  await load();
+  if (!web) await collectNow();
+}
+
+let editing = null;
+function editCompany(c) {
+  editing = c?.id ?? null;
+  $('#companies').hidePopover();
+  const box = $('#company'), form = $('form', box);
+  $('h2', box).textContent = c ? `${c.name} 고치기` : '회사 추가';
+  form.elements.region.replaceChildren(...['', ...status.choices.region].map(r => el('option', { value: r }, r || '정하지 않음')));
+  for (const set of $$('[data-many]', box)) {
+    const key = set.dataset.many;
+    $('.picks', set).replaceChildren(...status.choices[key].map(x => el('label', {}, el('input', { type: 'checkbox', value: x, checked: !!c?.[key].includes(x) }), x)));
+  }
+  for (const key of ['name', 'region', 'founded', 'words', 'avoid']) form.elements[key].value = c?.[key] ?? '';
+  const drop = $('.drop', box);
+  drop.hidden = !c || status.companies.length < 2;
+  drop.textContent = '회사 지우기';
+  delete drop.dataset.sure;
+  $('.saved', box).textContent = '';
+  box.showModal();
+}
+
+async function sendCompany(path, body, next) {
+  const note = $('#company .saved');
+  try {
+    const { id } = await ask(path, body);
+    $('#company').close();
+    await chooseCompany(next ?? id);
+  } catch (e) {
+    note.className = 'saved bad';
+    note.textContent = `저장하지 못함: ${e.message}`;
+  }
+}
+
+$('#companies').addEventListener('beforetoggle', drawCompanies);
+$('#companies .add').onclick = () => editCompany(null);
+$('#company .close').onclick = () => $('#company').close();
+$('#company form').onsubmit = e => {
+  e.preventDefault();
+  const f = e.target.elements;
+  const many = key => $$(`[data-many=${key}] :checked`).map(x => x.value);
+  const body = { name: f.name.value, region: f.region.value, founded: f.founded.value, words: f.words.value, avoid: f.avoid.value, trades: many('trades'), also: many('also') };
+  sendCompany('/api/company', editing === null ? body : { id: editing, ...body });
+};
+$('#company .drop').onclick = e => {
+  if (!e.target.dataset.sure) {
+    e.target.dataset.sure = 1;
+    e.target.textContent = '정말 지우기. 관심과 메모도 지워짐';
+    return;
+  }
+  sendCompany('/api/company/delete', { id: editing }, status.companies.find(c => c.id !== editing).id);
+};
+
+function route() {
+  const view = { '#list': 'list', '#sources': 'sources', ...(shared || web ? {} : { '#share': 'share' }) }[location.hash] || 'hike';
+  document.body.dataset.view = view;
+  for (const a of $$('nav a')) a.toggleAttribute('aria-current', a.dataset.to === view);
+  scrollTo(0, 0);
+  listeners.forEach(f => f());
+}
+
+$('#share .open').onclick = async () => {
+  try {
+    status.office = (await ask('/api/office', { on: !status.office, company })).office;
+    shareNote(status.office ? '켰음. 주소를 복사해 동료에게 보내면 됨' : '껐음. 이제 이 PC에서만 열림');
+    drawShare();
+  } catch (e) {
+    shareNote(e.message, true);
+  }
+};
+$('#share .copy').onclick = () => navigator.clipboard.writeText(status.office)
+  .then(() => shareNote('복사함. 동료가 브라우저 주소창에 붙여 넣으면 열림'), () => shareNote('복사하지 못함. 위 주소를 직접 골라 복사할 것', true));
+$('#empty button').onclick = collectNow;
+$('#q').oninput = drawList;
+$('#folded').onclick = () => { showFolded = !showFolded; drawList(); };
+$('#detail .close').onclick = () => $('#detail').close();
+$('#detail').onclick = e => { if (e.target === $('#detail')) $('#detail').close(); };
+for (const b of $$('#detail [data-mark]')) b.onclick = () => saveField({ [b.dataset.mark]: b.getAttribute('aria-pressed') === 'true' ? 0 : 1 });
+// 날짜 칸은 숫자 하나마다 바뀌었다고 알리므로, 다 적고 잠깐 쉬었을 때 저장한다
+for (const f of $$('#detail [data-field]')) {
+  f.oninput = () => {
+    clearTimeout(f.wait);
+    if (f.type === 'date' && f.value && f.value < '2020') return;  // 연도를 적는 중
+    const id = openId, who = company, value = f.value;
+    f.wait = setTimeout(() => saveField({ [f.dataset.field]: value }, id, who), 800);
+  };
+}
+addEventListener('hashchange', route);
+
+window.board = {
+  flags, select, saveMark, exclude, fillTop, tone, daysText, daysLeft, dueText, icon,
+  get items() { return items; }, get company() { return company; }, get filter() { return filter; },
+  count: k => items.filter(i => listed(i) && !i.ended && tabOf(i) === k).length,
+  openTab(k) { tab = k; filter = 'all'; location.hash = '#list'; draw(); },
+  onChange: f => listeners.push(f),
+};
+
+document.body.classList.toggle('shared', !!shared);
+document.body.classList.toggle('web', !!web);
+route();
+if (web) await web.enter($('#invite'));
+await load().catch(() => {});
+watch();
+import('./hike.js').catch(error => {
+  console.error(error);  // 3D를 켜지 못하는 PC에서는 목록을 바로 보여 준다
+  $('nav a[data-to=hike]').hidden = true;
+  if (document.body.dataset.view === 'hike') location.hash = '#list';
+});
