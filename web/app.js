@@ -99,6 +99,14 @@ async function load() {
 
 let timer;
 let version;
+async function renew() {
+  if (web) {  // GitHub는 화면 파일을 10분 동안 옛것으로 준다. 이 화면이 쓰는 파일을 새로 받아 둔 뒤에 다시 연다
+    const mine = performance.getEntriesByType('resource').map(r => r.name).filter(u => u.startsWith(location.origin) && !u.endsWith('data.bin'));
+    await Promise.all([location.pathname, ...mine].map(u => fetch(u, { cache: 'reload' }).catch(() => {})));
+    localStorage.setItem('version', status.version);
+  }
+  location.reload();
+}
 let finished = 0;  // 수집이 방금 끝난 때. 1분 동안 '완료'라고 알린다
 async function watch() {
   clearTimeout(timer);
@@ -111,7 +119,10 @@ async function watch() {
     const was = status.collecting;
     const before = status.last;
     status = await ask('/api/status');
-    if (version && status.version !== version && !$('dialog[open], :popover-open')) return location.reload();  // 화면 파일이 바뀌면 스스로 새로 연다
+    // 화면 파일이 바뀌면 스스로 새로 연다. 웹에서는 지난번에 본 것과 견줘, 방금 연 화면이 옛 파일이어도 알아챈다
+    const known = web ? localStorage.getItem('version') : version;
+    if (known && status.version !== known && !$('dialog[open], :popover-open')) return renew();
+    if (web && !known) localStorage.setItem('version', status.version);
     version = version || status.version;
     if (was && !status.collecting && status.last !== before) {
       finished = Date.now();
