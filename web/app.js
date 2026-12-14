@@ -195,10 +195,10 @@ const inTab = i => (tab === 'out' ? !!i.hidden : !i.hidden && (tab === 'mine' ? 
 
 function chips(i) {
   const out = [];
+  if (i.hidden && i.by?.hidden) out.push(el('span', { className: `chip${by(i, 'hidden')}` }, `${WHO[i.by.hidden]} 제외`));  // 누가 뺐는지가 언제나 맨 앞
   if (i.new) out.push(el('span', { className: 'chip' }, '새로 옴'));
   if (i.prev_due && !i.ended) out.push(el('span', { className: 'chip warn' }, '마감 바뀜'));
   if (notYet(i)) out.push(el('span', { className: 'chip check' }, '접수 전'));
-  if (i.hidden && i.by?.hidden) out.push(el('span', { className: `chip${by(i, 'hidden')}` }, `${WHO[i.by.hidden]} 제외`));
   if (i.star) out.push(el('span', { className: `chip star-on${by(i, 'star')}` }, '관심'));
   if (i.memo && status.marks) out.push(el('span', { className: `chip memo${by(i, 'memo')}` }, i.memo.length > 16 ? `${i.memo.slice(0, 16)}…` : i.memo));
   if (i.applied) out.push(el('span', { className: 'chip applied' }, '지원함'));
