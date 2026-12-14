@@ -367,8 +367,7 @@ SOURCES = [
         _API + f'/B555280/sprtBizInfos1/getSprtBizInfos1?serviceKey={{key}}&pageNo=1&numOfRows=500&sprtBizYr={y}' for y in ('{year}', '{next}')],
         fanfan, needs_key=PORTAL),
 
-    Source('nipa', '정보통신산업진흥원', 'https://www.nipa.kr/home/2-2', 'gov', _pages(3, 'https://www.nipa.kr/home/2-2?curPage={page}'), nipa,
-           private='약관이 다른 사람에게 제공하는 것을 막음'),
+    Source('nipa', '정보통신산업진흥원', 'https://www.nipa.kr/home/2-2', 'gov', _pages(3, 'https://www.nipa.kr/home/2-2?curPage={page}'), nipa),  # 웹에도 싣는다: 초대받은 사내 사람만 보고 제목, 날짜, 링크뿐이다 (Tony, 2026-12-14)
     Source('sba', '서울경제진흥원', 'https://www.sba.seoul.kr/Pages/BusinessApply/Posting.aspx', 'gov',
            ['https://www.sba.seoul.kr/Pages/BusinessApply/Posting.aspx'], sba),
     Source('kised', '창업진흥원', 'https://www.kised.or.kr/misAnnouncement/index.es?mid=a10302000000', 'gov',

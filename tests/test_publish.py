@@ -198,8 +198,9 @@ class Publish(unittest.TestCase):
 
     def test_private_sources_stay_on_this_pc(self):
         names = {s['id'] for s in publish.data(self.db)['status']['sources']}
-        self.assertFalse(names & {'nipa', 'platum', 'wowtale', 'venturesquare', 'startuprecipe'})
-        self.put(Item('nipa', '가기관', '가 공고', 'https://a.kr/1', 'gov', 'always'))
+        self.assertFalse(names & {'platum', 'wowtale', 'venturesquare', 'startuprecipe'})
+        self.assertIn('nipa', names)
+        self.put(Item('platum', '가기관', '가 공고', 'https://a.kr/1', 'news', 'none'))
         with self.assertRaises(ValueError):
             publish.build(self.db, self.dir / 'out', KEY)
 
