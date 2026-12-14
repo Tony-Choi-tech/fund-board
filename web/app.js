@@ -186,7 +186,7 @@ function drawHeader() {
   $('#collect').textContent = web ? (status.untouched ? '내 조건 정하기' : '내 조건') : status.collecting ? '수집 중' : fresh ? '완료' : '지금 수집';
   $('#collect').classList.toggle('busy', !web && !!status.collecting);
   $('.here-only').textContent = !status.marks ? '조건과 표시는 이 브라우저에만 저장됨. 다른 기기에서는 따로 정해야 함'
-    : status.together === 'on' ? '표시는 초대받은 사람과 함께 씀. 회사 조건은 이 브라우저에만 저장됨' : `표시를 함께 쓰지 못하는 중: ${status.together}`;
+    : status.together === 'on' ? '표시와 회사 조건을 초대받은 사람과 함께 씀' : `표시를 함께 쓰지 못하는 중: ${status.together}`;
   Object.assign($('#companies .who'), { hidden: !status.marks, textContent: `내 캐릭터: ${WHO[me] || '고르지 않음'}` });
   for (const b of $$('.again')) Object.assign(b, { hidden: !(web && status.run), disabled: !!status.collecting, textContent: status.collecting ? '수집 중' : fresh ? '완료' : '지금 수집' }).classList.toggle('busy', !!status.collecting);
 }

@@ -1,4 +1,4 @@
-// 웹에서는 서버 대신 이 파일이 답한다. 회사 조건은 이 브라우저에만 저장한다. 표시는 함께 쓰기가 켜져 있을 때만 비공개 저장소로 보낸다
+// 웹에서는 서버 대신 이 파일이 답한다. 표시와 회사 조건은 이 브라우저에 저장하고, 함께 쓰기가 켜져 있으면 비공개 저장소에도 보내 초대받은 사람이 같이 쓴다
 import { foldReason, foundWords, split } from './match.js';
 
 const EMPTY = { region: '', founded: '', trades: [], words: '', avoid: '', also: [] };
@@ -101,12 +101,16 @@ async function remote(m, body) {
   return { doc: JSON.parse(text(got.content)), sha: got.sha };
 }
 const send = (m, doc, sha) => remote(m, { message: '표시', content: b64(JSON.stringify(doc)), sha });
-const adopt = doc => { write('marks', doc.marks); write('kept', { ...read('kept', {}), ...doc.kept }); };
+const adopt = doc => {
+  write('marks', doc.marks);
+  write('kept', { ...read('kept', {}), ...doc.kept });
+  if (doc.companies?.length) write('companies', doc.companies);  // 회사 조건도 함께 쓴다
+};
 
-async function push(m, change) {
+async function push(m, apply) {
   for (let n = 0; ; n++) {
     const { doc, sha } = await remote(m);
-    put(doc.marks, doc.kept, change);
+    apply(doc);
     try {
       await send(m, doc, sha);
       return adopt(doc);
@@ -122,6 +126,7 @@ async function pull() {
   await queue.catch(() => {});  // 저장하던 것이 끝난 뒤에 읽어야 방금 누른 표시가 되돌아가지 않는다
   try {
     const { doc, sha } = await remote(m);
+    let grew = false;
     if (!localStorage.getItem('joined')) {  // 이 브라우저에만 있던 표시를 처음 한 번 합친다
       const mine = Object.entries(read('marks', {}));
       for (const [key, v] of mine) {
@@ -129,9 +134,16 @@ async function pull() {
         doc.marks[k] = { ...v, ...doc.marks[k] };
       }
       doc.kept = { ...read('kept', {}), ...doc.kept };
-      if (mine.length) await send(m, doc, sha);
-      localStorage.setItem('joined', '1');
+      grew = mine.length > 0;
     }
+    if (localStorage.getItem('joined') !== '2') {  // 이 브라우저에만 있던 회사 조건도 처음 한 번 합친다. 이름이 같으면 이미 있는 것을 둔다
+      const theirs = doc.companies || [];
+      const add = (localStorage.getItem('companies') ? companies() : []).filter(c => !theirs.some(t => t.name === c.name));
+      let next = Math.max(0, ...theirs.map(c => c.id));
+      if (add.length) { doc.companies = [...theirs, ...add.map(c => ({ ...c, id: ++next }))]; grew = true; }
+    }
+    if (grew) await send(m, doc, sha);
+    localStorage.setItem('joined', '2');
     adopt(doc);
     together = 'on';
   } catch (e) {
@@ -147,21 +159,30 @@ async function mark({ id, company, by, ...fields }) {
   put(marks, kept, change);
   write('kept', kept);
   write('marks', marks);
-  if (m) await (queue = queue.catch(() => {}).then(() => push(m, change)));
+  if (m) await (queue = queue.catch(() => {}).then(() => push(m, doc => put(doc.marks, doc.kept, change))));
   return { ok: true };  // 저장하지 못하면 다음에 읽을 때 pull이 이 표시를 되돌린다. 닿지 못해 못 읽은 동안에는 이 브라우저에 남는다
 }
 
-function save({ id, ...given }) {
+// shortcut: 두 사람이 같은 순간에 회사를 추가하면 번호가 겹쳐 하나만 남는다, 쓰는 사람이 늘면 번호를 저장소에서 매긴다
+const share = change => {
+  const m = data.status.marks;
+  return m && (queue = queue.catch(() => {}).then(() => push(m, doc => { doc.companies = change(doc.companies || companies()); })));
+};
+
+async function save({ id, ...given }) {
   const known = companies(), name = given.name.trim();
   if (!name) throw new Error('회사 이름을 적어야 함');
   const clean = { ...given, name, words: split(given.words).join(', '), avoid: split(given.avoid).join(', ') };
   id ??= Math.max(...known.map(c => c.id)) + 1;
-  write('companies', [...known.filter(c => c.id !== id), { id, ...clean }].sort((a, b) => a.id - b.id));
+  const one = list => [...list.filter(c => c.id !== id), { id, ...clean }].sort((a, b) => a.id - b.id);
+  write('companies', one(known));
+  await share(one);
   return { id };
 }
 
-function drop({ id }) {
+async function drop({ id }) {
   write('companies', companies().filter(c => c.id !== id));
+  await share(list => list.filter(c => c.id !== id));
   write('marks', Object.fromEntries(Object.entries(read('marks', {})).filter(([key]) => !key.startsWith(`${id} `))));
   return { ok: true };
 }

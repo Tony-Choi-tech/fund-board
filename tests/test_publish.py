@@ -185,6 +185,10 @@ class Publish(unittest.TestCase):
             box = tony;
             out.tony = await see();
             out.puts = far.puts;
+            await ask('/api/company', { id: 1, name: '우리 회사', region: '', founded: '', trades: [], words: 'AI', avoid: '', also: [] });
+            box = mate;
+            out.co = (await ask('/api/status')).companies.map(c => [c.id, c.name, c.words]);  // 회사 조건도 동료에게 간다
+            box = tony;
             far.refuse = 1;
             out.refused = await ask('/api/mark', { id: await id('1'), company: 1, by: 'panda', star: 0 }).then(() => 'saved', e => e.message);
             out.kept = (await see())['1'][0];  // 저장하지 못한 표시는 화면에서도 되돌린다
@@ -193,6 +197,7 @@ class Publish(unittest.TestCase):
         self.assertEqual(got['mate'], {'1': [1, 0, '', {}], '2': [0, 1, '', {'hidden': 'panda'}]})  # 예전에 이 브라우저에만 있던 관심도 합쳐진다
         self.assertEqual(got['tony'], {'1': [1, 0, '한글 메모', {'memo': 'axl'}], '2': [0, 1, '', {'hidden': 'panda'}]})
         self.assertEqual(got['puts'], 3)
+        self.assertEqual(got['co'], [[1, '우리 회사', 'AI']])
         self.assertIn('표시 열쇠', got['refused'])
         self.assertEqual(got['kept'], 1)
 
