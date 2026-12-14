@@ -39,6 +39,7 @@ jobs:
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
           WEB_KEY: ${{ secrets.WEB_KEY }}
+          RUN_TOKEN: ${{ secrets.RUN_TOKEN }}
           PYTHONUTF8: '1'
       - uses: actions/upload-pages-artifact@v5
         with:

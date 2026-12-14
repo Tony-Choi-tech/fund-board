@@ -102,13 +102,32 @@ function drop({ id }) {
   return { ok: true };
 }
 
+let asked = null;  // 이 화면에서 수집을 부탁한 때와 그때의 마지막 수집 시각
+const collecting = () => !!asked && Date.now() - asked.at < 600000 && asked.last === data.status.last;
+
+/** GitHub에 지금 모아 달라고 부탁한다. 모은 것은 초대받은 모두의 화면에 반영된다. */
+async function collect() {
+  if (collecting()) return { started: true };
+  await load();  // 토큰을 바꿔 올렸을 수 있으니 새로 읽는다
+  const run = data.status.run;
+  if (!run) throw new Error('이 화면에서는 수집을 시작할 수 없음');
+  if (Date.now() + 9 * 36e5 - Date.parse(`${data.status.last}Z`) < 600000) return { started: false };  // 방금 모았으면 다시 모으지 않는다
+  const r = await fetch(`https://api.github.com/repos/${run.repo}/actions/workflows/publish.yml/dispatches`, {
+    method: 'POST', headers: { Authorization: `Bearer ${run.token}`, Accept: 'application/vnd.github+json' }, body: JSON.stringify({ ref: 'main' }),
+  }).catch(() => { throw new Error('GitHub에 닿지 못함. 잠시 뒤 다시 눌러 볼 것'); });
+  if (!r.ok) throw new Error([401, 403, 404].includes(r.status) ? '수집 열쇠가 끝났거나 맞지 않음. 관리자에게 알릴 것' : `GitHub가 ${r.status} 오류를 돌려줌`);
+  asked = { at: Date.now(), last: data.status.last };
+  return { started: true };
+}
+
 export async function ask(path, body) {
   const [what, query] = path.split('?');
   if (what === '/api/status' || !data) await load();
+  if (what === '/api/collect') return collect();
   if (what === '/api/items') return board(Number(new URLSearchParams(query).get('company')));
   if (what === '/api/mark') return mark(body);
   if (what === '/api/company') return save(body);
   if (what === '/api/company/delete') return drop(body);
-  return { ...data.status, companies: companies(), collecting: false, untouched: !localStorage.getItem('companies'),
+  return { ...data.status, run: !!data.status.run, companies: companies(), collecting: collecting(), untouched: !localStorage.getItem('companies'),
     choices: { region: Object.keys(data.rules.regions), trades: Object.keys(data.rules.trades), also: data.rules.also } };
 }

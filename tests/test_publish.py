@@ -82,6 +82,61 @@ class Publish(unittest.TestCase):
             self.assertTrue((self.dir / 'out' / name).exists(), name)
         self.assertNotIn('companies', made['status'])
 
+    def test_run_token_rides_locked_with_the_notices(self):
+        self.put(Item('kised', '가기관', '가 공고', 'https://a.kr/1', 'gov', 'always'))
+        token = 'github_pat_' + 'A1b2' * 10
+        run = publish.run_from({'GITHUB_REPOSITORY': 'me/board', 'RUN_TOKEN': f' {token}\n'})
+        self.assertEqual(run, {'repo': 'me/board', 'token': token})
+        self.assertEqual(publish.build(self.db, self.dir / 'out', KEY, run)['status']['run'], run)
+        for f in (self.dir / 'out').rglob('*.*'):
+            self.assertNotIn(token.encode(), f.read_bytes(), f.name)
+        self.assertIsNone(publish.run_from({'GITHUB_REPOSITORY': 'me/board'}))
+        self.assertIsNone(publish.build(self.db, self.dir / 'out', KEY)['status']['run'])
+        for broad in ('ghp_' + 'a' * 36, 'github_pat_short', 'anything'):
+            with self.assertRaises(ValueError, msg=broad):
+                publish.run_from({'GITHUB_REPOSITORY': 'me/board', 'RUN_TOKEN': broad})
+
+    @unittest.skipUnless(NODE, 'node가 있을 때만 돌린다')
+    def test_collect_button_asks_github_once(self):
+        self.put(Item('kised', '가기관', '가 공고', 'https://a.kr/1', 'gov', 'always'))
+        made = publish.data(self.db)
+        got = node('''import { readFileSync } from 'node:fs';
+            const { data, key } = JSON.parse(readFileSync(0, 'utf8')), box = { key }, out = { calls: [] };
+            globalThis.localStorage = { getItem: k => box[k] ?? null, setItem: (k, v) => { box[k] = v; } };
+            const raw = Buffer.from(key, 'base64url'), iv = new Uint8Array(12);
+            let answer = 204;
+            globalThis.fetch = async (url, how) => {
+              if (url !== 'data.bin') { out.calls.push([url, how.method, how.headers.Authorization, how.body]); return { ok: answer < 300, status: answer }; }
+              const packed = await new Response(new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+              const k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+              return { ok: true, arrayBuffer: async () => new Uint8Array(Buffer.concat([iv, Buffer.from(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, packed))])).buffer };
+            };
+            const { ask } = await import('./local.js');
+            const kst = ms => new Date(Date.now() + 9 * 36e5 - ms).toISOString().slice(0, 16);
+            const say = p => p.then(r => r, e => e.message);
+            out.none = await say(ask('/api/collect', {}));
+            data.status.run = { repo: 'me/board', token: 'github_pat_x' };
+            data.status.last = kst(60000);
+            out.fresh = await say(ask('/api/collect', {}));
+            data.status.last = kst(3600000);
+            answer = 401;
+            out.refused = await say(ask('/api/collect', {}));
+            answer = 204;
+            out.started = await say(ask('/api/collect', {}));
+            out.again = await say(ask('/api/collect', {}));
+            const seen = await ask('/api/status');
+            out.during = [seen.collecting, seen.run];
+            data.status.last = kst(0);
+            out.after = (await ask('/api/status')).collecting;
+            console.log(JSON.stringify(out));''', {'data': {**made, 'status': {**made['status'], 'run': None}}, 'key': KEY})
+        self.assertEqual(got['none'], '이 화면에서는 수집을 시작할 수 없음')
+        self.assertEqual(got['fresh'], {'started': False})
+        self.assertIn('수집 열쇠', got['refused'])
+        self.assertEqual((got['started'], got['again']), ({'started': True}, {'started': True}))
+        call = ['https://api.github.com/repos/me/board/actions/workflows/publish.yml/dispatches', 'POST', 'Bearer github_pat_x', '{"ref":"main"}']
+        self.assertEqual(got['calls'], [call, call])  # 거절된 한 번과 받아들여진 한 번. 모으는 중에 또 눌러도 다시 부탁하지 않는다
+        self.assertEqual((got['during'], got['after']), ([True, True], False))
+
     def test_private_sources_stay_on_this_pc(self):
         names = {s['id'] for s in publish.data(self.db)['status']['sources']}
         self.assertFalse(names & {'nipa', 'platum', 'wowtale', 'venturesquare', 'startuprecipe'})

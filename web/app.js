@@ -116,7 +116,7 @@ async function watch() {
   } catch {
     $('#collected').textContent = web ? '공고를 읽지 못함. 잠시 뒤 다시 열어 볼 것' : '연결이 끊김. 실행.bat을 다시 열어야 함';
   }
-  timer = setTimeout(watch, status.collecting ? 1500 : web ? 600000 : 30000);
+  timer = setTimeout(watch, status.collecting ? (web ? 20000 : 1500) : web ? 600000 : 30000);
 }
 
 async function collectNow() {
@@ -132,9 +132,16 @@ async function collectNow() {
       timer = setTimeout(watch, 4000);
       return;
     }
-  } catch { /* 아래 watch가 상태를 알려 준다 */ }
+  } catch (e) {
+    if (web) {  // PC에서는 아래 watch가 상태를 알려 준다
+      status.collecting = false;
+      drawHeader();
+      $('#collected').textContent = e.message;
+      return;
+    }
+  }
   clearTimeout(timer);
-  timer = setTimeout(watch, 1000);
+  timer = setTimeout(watch, web ? 20000 : 1000);
 }
 
 async function saveMark(id, fields, who = company) {
@@ -154,8 +161,9 @@ function drawHeader() {
   const failed = status.sources.filter(s => s.ok === false && s.error !== '인증키 필요').length;
   const last = status.last && (status.last.slice(0, 10) === now.slice(0, 10) ? status.last.slice(11) : dateText(status.last));
   const name = current() ? `${current().name}, ` : '';
-  $('#collected').textContent = name + (status.collecting ? '공고를 모으는 중' : last ? `${last}에 수집함${failed ? `, ${failed}곳 실패` : ''}` : '아직 모은 적 없음');
+  $('#collected').textContent = name + (status.collecting ? (web ? '공고를 모으는 중. 3~4분 걸림' : '공고를 모으는 중') : last ? `${last}에 수집함${failed ? `, ${failed}곳 실패` : ''}` : '아직 모은 적 없음');
   $('#collect').textContent = web ? (status.untouched ? '내 조건 정하기' : '내 조건') : status.collecting ? '수집 중' : '지금 수집';
+  for (const b of $$('.again')) Object.assign(b, { hidden: !(web && status.run), disabled: !!status.collecting, textContent: status.collecting ? '수집 중' : '지금 수집' });
 }
 
 function drawPills() {
@@ -426,6 +434,7 @@ $('#share .open').onclick = async () => {
 $('#share .copy').onclick = () => navigator.clipboard.writeText(status.office)
   .then(() => shareNote('복사함. 동료가 브라우저 주소창에 붙여 넣으면 열림'), () => shareNote('복사하지 못함. 위 주소를 직접 골라 복사할 것', true));
 $('#empty button').onclick = collectNow;
+for (const b of $$('.again')) b.onclick = () => { $('#companies').hidePopover(); collectNow(); };
 $('#q').oninput = drawList;
 $('#folded').onclick = () => { showFolded = !showFolded; drawList(); };
 $('#detail .close').onclick = () => $('#detail').close();
