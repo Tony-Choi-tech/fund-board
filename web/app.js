@@ -11,7 +11,7 @@ const el = (tag, props = {}, ...kids) => {
 const KINDS = { invest: '투자사 모집', gov: '지원사업', event: '행사', news: '소식' };
 const PILLS = { all: '전체', match: '낱말 맞음', soon: '7일 안', invest: '모집', gov: '지원사업', event: '행사' };
 const WHO = { panda: '레서판다', axl: '액슬' };  // 표시를 함께 쓰는 화면에서 누가 남겼는지 가르는 캐릭터
-const TABS = { date: '마감 있음', quick: '빨리 신청', always: '언제나 신청', unknown: '마감 확인 필요', news: '소식', mine: '내 표시', out: '제외함' };
+const TABS = { date: '마감 있음', quick: '빨리 신청', always: '언제나 신청', unknown: '마감 확인 필요', news: '소식', mine: '선택함', out: '제외함' };
 
 let items = [];
 let status = { sources: [], links: [], companies: [] };
@@ -148,8 +148,17 @@ async function collectNow() {
 }
 
 async function saveMark(id, fields, who = company) {
-  await ask('/api/mark', { id, company: who, ...signed(), ...fields });
-  await load();
+  const i = items.find(x => x.id === id);
+  if (i) {  // 저장을 기다리지 않고 화면부터 바꾼다. 저장하지 못하면 아래 load가 되돌린다
+    Object.assign(i, fields);
+    if (me) i.by = { ...i.by, ...Object.fromEntries(Object.keys(fields).map(k => [k, me])) };
+    draw();
+  }
+  try {
+    await ask('/api/mark', { id, company: who, ...signed(), ...fields });
+  } finally {
+    await load().catch(() => {});
+  }
 }
 
 // ── 그리기 ───────────────────────────────────────────
@@ -195,7 +204,7 @@ const inTab = i => (tab === 'out' ? !!i.hidden : !i.hidden && (tab === 'mine' ? 
 
 function chips(i) {
   const out = [];
-  if (i.hidden && i.by?.hidden) out.push(el('span', { className: `chip${by(i, 'hidden')}` }, `${WHO[i.by.hidden]} 제외`));  // 누가 뺐는지가 언제나 맨 앞
+  if (i.hidden && i.by?.hidden) out.push(el('span', { className: `chip${by(i, 'hidden')}` }, WHO[i.by.hidden]));  // 누가 뺐는지가 언제나 맨 앞
   if (i.new) out.push(el('span', { className: 'chip' }, '새로 옴'));
   if (i.prev_due && !i.ended) out.push(el('span', { className: 'chip warn' }, '마감 바뀜'));
   if (notYet(i)) out.push(el('span', { className: 'chip check' }, '접수 전'));
