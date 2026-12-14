@@ -483,7 +483,7 @@ $('#q').oninput = drawList;
 $('#folded').onclick = () => { showFolded = !showFolded; drawList(); };
 $('#detail .close').onclick = () => $('#detail').close();
 $('#detail').onclick = e => { if (e.target === $('#detail')) $('#detail').close(); };
-for (const b of $$('#detail [data-mark]')) b.onclick = () => saveField({ [b.dataset.mark]: b.getAttribute('aria-pressed') === 'true' ? 0 : 1 });
+for (const b of $$('#detail [data-mark]')) b.onclick = () => saveField({ [b.dataset.mark]: b.getAttribute('aria-pressed') === 'true' ? 0 : b.dataset.mark === 'hidden' ? Date.now() : 1 });  // 제외는 제외한 때를 남긴다
 // 날짜 칸은 숫자 하나마다 바뀌었다고 알리므로, 다 적고 잠깐 쉬었을 때 저장한다
 for (const f of $$('#detail [data-field]')) {
   f.oninput = () => {
