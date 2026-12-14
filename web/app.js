@@ -21,6 +21,7 @@ let company = Number(localStorage.getItem('company')) || 0;  // 보고 있는 �
 let filter = 'all';
 let tab = 'date';
 let showFolded = false;
+let outByDue = false;  // 제외함: 제외한 순서로 보다가 '남은 날'을 누르면 마감 순서로 본다
 let openId = null;
 const listeners = [];
 const shared = window.SNAPSHOT;  // 동료가 보는 화면에만 들어 있다
@@ -98,6 +99,7 @@ async function load() {
 
 let timer;
 let version;
+let finished = 0;  // 수집이 방금 끝난 때. 1분 동안 '완료'라고 알린다
 async function watch() {
   clearTimeout(timer);
   if (shared) {
@@ -111,6 +113,10 @@ async function watch() {
     status = await ask('/api/status');
     if (version && status.version !== version && !$('dialog[open], :popover-open')) return location.reload();  // 화면 파일이 바뀌면 스스로 새로 연다
     version = version || status.version;
+    if (was && !status.collecting && status.last !== before) {
+      finished = Date.now();
+      setTimeout(drawHeader, 61000);
+    }
     // 날이 바뀌거나 마감 시각이 지나면 남은 날도 달라지므로 새 공고가 없어도 다시 읽는다
     const old = Date.now() - loaded.at > (status.marks ? 110000 : 300000) ||  // 함께 쓰는 표시는 2분마다 다시 읽는다
       loaded.day !== new Date().toDateString();
@@ -175,12 +181,14 @@ function drawHeader() {
   const failed = status.sources.filter(s => s.ok === false && s.error !== '인증키 필요').length;
   const last = status.last && (status.last.slice(0, 10) === now.slice(0, 10) ? status.last.slice(11) : dateText(status.last));
   const name = current() ? `${current().name}, ` : '';
-  $('#collected').textContent = name + (status.collecting ? (web ? '공고를 모으는 중. 3~4분 걸림' : '공고를 모으는 중') : last ? `${last}에 수집함${failed ? `, ${failed}곳 실패` : ''}` : '아직 모은 적 없음');
-  $('#collect').textContent = web ? (status.untouched ? '내 조건 정하기' : '내 조건') : status.collecting ? '수집 중' : '지금 수집';
+  const fresh = !status.collecting && Date.now() - finished < 60000;
+  $('#collected').textContent = name + (fresh ? '수집 완료. ' : '') + (status.collecting ? (web ? '공고를 모으는 중. 3~4분 걸림' : '공고를 모으는 중') : last ? `${last}에 수집함${failed ? `, ${failed}곳 실패` : ''}` : '아직 모은 적 없음');
+  $('#collect').textContent = web ? (status.untouched ? '내 조건 정하기' : '내 조건') : status.collecting ? '수집 중' : fresh ? '완료' : '지금 수집';
+  $('#collect').classList.toggle('busy', !web && !!status.collecting);
   $('.here-only').textContent = !status.marks ? '조건과 표시는 이 브라우저에만 저장됨. 다른 기기에서는 따로 정해야 함'
     : status.together === 'on' ? '표시는 초대받은 사람과 함께 씀. 회사 조건은 이 브라우저에만 저장됨' : `표시를 함께 쓰지 못하는 중: ${status.together}`;
   Object.assign($('#companies .who'), { hidden: !status.marks, textContent: `내 캐릭터: ${WHO[me] || '고르지 않음'}` });
-  for (const b of $$('.again')) Object.assign(b, { hidden: !(web && status.run), disabled: !!status.collecting, textContent: status.collecting ? '수집 중' : '지금 수집' });
+  for (const b of $$('.again')) Object.assign(b, { hidden: !(web && status.run), disabled: !!status.collecting, textContent: status.collecting ? '수집 중' : fresh ? '완료' : '지금 수집' }).classList.toggle('busy', !!status.collecting);
 }
 
 function drawPills() {
@@ -242,6 +250,7 @@ async function exclude(i, on, from) {
     undoTimer = setTimeout(() => $('#undo').hidePopover(), 8000);
   };
   const who = company;
+  on = on ? Date.now() : 0;  // 제외한 때를 값으로 남겨 제외함에서 그 순서로 보여 준다
   i = items.find(x => x.id === i.id) || i;  // 되돌리기를 누르기 전에 목록을 새로 읽었을 수 있다
   i.hidden = on;  // 여러 건을 잇달아 제외할 수 있게 저장을 기다리지 않고 바로 뺀다
   if (me) i.by = { ...i.by, hidden: me };
@@ -271,7 +280,9 @@ function drawList() {
   }));
   tab = keep;
   const q = $('#q').value.trim().toLowerCase();
-  const order = tab === 'date' ? byDue : tab === 'mine' ? (a, b) => (a.due || '9').localeCompare(b.due || '9') : byNew;
+  const dueFirst = (a, b) => (a.due || '9').localeCompare(b.due || '9');
+  const order = tab === 'date' ? byDue : tab === 'mine' || (tab === 'out' && outByDue) ? dueFirst : tab === 'out' ? (a, b) => b.hidden - a.hidden || byNew(a, b) : byNew;
+  $('#list th').replaceChildren(tab === 'out' ? el('button', { type: 'button', className: 'sort', title: outByDue ? '제외한 순서로 보기' : '마감 순서로 보기', onclick: () => { outByDue = !outByDue; draw(); } }, outByDue ? '남은 날 ▲' : '남은 날 (제외한 순서)') : '남은 날');
   const found = items.filter(i => inTab(i) && fits(i) && `${i.title} ${i.org}`.toLowerCase().includes(q)).sort(order);
   const shown = found.filter(i => !foldWhy(i));
   const folded = found.filter(foldWhy);

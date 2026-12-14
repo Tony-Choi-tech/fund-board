@@ -67,7 +67,9 @@ def check_mark(data):
         raise ValueError('번호가 없음')
     fields = {k: v for k, v in data.items() if k not in ('id', 'company')}
     for k, v in fields.items():
-        if k in ('star', 'applied', 'hidden'):
+        if k == 'hidden':  # 제외한 때(1970년부터 센 밀리초)를 담는다. 0은 되돌림
+            ok = type(v) is int and 0 <= v < 10 ** 14
+        elif k in ('star', 'applied'):
             ok = v in (0, 1) and not isinstance(v, str)
         elif k == 'memo':
             ok = isinstance(v, str) and len(v) <= 2000

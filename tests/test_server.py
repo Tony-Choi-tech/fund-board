@@ -105,6 +105,8 @@ class Server(Site):
                     {'id': 1, 'star': 'yes'}, {'id': 1, 'memo': 'x' * 3000}, {'star': 1}, [], 'not json'):
             self.assertEqual(self.ask('POST', '/api/mark', bad)[0], 400, bad)
         self.assertEqual(self.ask('POST', '/api/mark', {'id': 99, 'star': 1})[0], 404)
+        self.assertEqual(self.ask('POST', '/api/mark', {'id': 1, 'hidden': 1797000000000})[0], 200)  # 제외한 때를 담는다
+        self.assertEqual(self.ask('POST', '/api/mark', {'id': 1, 'hidden': -1})[0], 400)
 
     def test_files_outside_web_are_hidden(self):
         for path in ('/../app/server.py', '/%2e%2e/app/server.py', '/..%5Capp%5Cserver.py', '/C:/Windows/win.ini', '/vendor', '/none.js'):

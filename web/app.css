@@ -31,6 +31,11 @@ nav a[aria-current] { border-color: var(--ink); }
 .btn.line:hover { background: var(--mist); }
 .btn.line[aria-pressed=true] { background: var(--ink); color: #fff; }
 .btn:disabled { background: var(--mist); border-color: var(--line); color: var(--sub); cursor: default; }
+/* 수집하는 동안 단추 테두리가 돈다 */
+@property --turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes turn { to { --turn: 360deg; } }
+.btn.busy, .btn.busy:disabled { border-color: transparent; color: var(--ink); background: linear-gradient(var(--mist), var(--mist)) padding-box, conic-gradient(from var(--turn), var(--ink) 30%, var(--line) 0) border-box; animation: turn 1.2s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .btn.busy { animation: none; } }
 .round { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border: 0; border-radius: 50%; background: var(--mist); }
 .round:hover { background: var(--line); }
 .star[aria-pressed=true] svg { fill: var(--gov); }
@@ -108,6 +113,7 @@ body:not([data-view=hike]) #hike, body:not([data-view=list]) #list, body:not([da
 .search input { width: 100%; height: 48px; padding: 0 16px 0 52px; border: 2px solid #8296a0; border-radius: 24px; background: #fff; }
 .search input::placeholder { color: var(--sub); }
 table { width: 100%; border-collapse: collapse; }
+th .sort { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; text-decoration: underline; }
 th { padding: 8px 16px 8px 0; border-bottom: 2px solid var(--ink); color: var(--sub); font-size: 14px; font-weight: 500; text-align: left; white-space: nowrap; }
 td { padding: 16px 16px 16px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 #rows tr { cursor: pointer; }
