@@ -10,11 +10,13 @@ const el = (tag, props = {}, ...kids) => {
 
 const KINDS = { invest: '투자사 모집', gov: '지원사업', event: '행사', news: '소식' };
 const PILLS = { all: '전체', match: '낱말 맞음', soon: '7일 안', invest: '모집', gov: '지원사업', event: '행사' };
+const WHO = { panda: '레서판다', axl: '액슬' };  // 표시를 함께 쓰는 화면에서 누가 남겼는지 가르는 캐릭터
 const TABS = { date: '마감 있음', quick: '빨리 신청', always: '언제나 신청', unknown: '마감 확인 필요', news: '소식', mine: '내 표시', out: '제외함' };
 
 let items = [];
 let status = { sources: [], links: [], companies: [] };
 let now = '';
+let me = localStorage.getItem('me');  // 내가 고른 캐릭터
 let company = Number(localStorage.getItem('company')) || 0;  // 보고 있는 회사. 이 화면에서만 기억한다
 let filter = 'all';
 let tab = 'date';
@@ -110,13 +112,14 @@ async function watch() {
     if (version && status.version !== version && !$('dialog[open], :popover-open')) return location.reload();  // 화면 파일이 바뀌면 스스로 새로 연다
     version = version || status.version;
     // 날이 바뀌거나 마감 시각이 지나면 남은 날도 달라지므로 새 공고가 없어도 다시 읽는다
-    const old = Date.now() - loaded.at > 300000 || loaded.day !== new Date().toDateString();
+    const old = Date.now() - loaded.at > (status.marks ? 110000 : 300000) ||  // 함께 쓰는 표시는 2분마다 다시 읽는다
+      loaded.day !== new Date().toDateString();
     if (old || status.last !== before || was !== status.collecting) await load();
     drawHeader();
   } catch {
     $('#collected').textContent = web ? '공고를 읽지 못함. 잠시 뒤 다시 열어 볼 것' : '연결이 끊김. 실행.bat을 다시 열어야 함';
   }
-  timer = setTimeout(watch, status.collecting ? (web ? 20000 : 1500) : web ? 600000 : 30000);
+  timer = setTimeout(watch, status.collecting ? (web ? 20000 : 1500) : web ? (status.marks ? 120000 : 600000) : 30000);
 }
 
 async function collectNow() {
@@ -145,11 +148,13 @@ async function collectNow() {
 }
 
 async function saveMark(id, fields, who = company) {
-  await ask('/api/mark', { id, company: who, ...fields });
+  await ask('/api/mark', { id, company: who, ...signed(), ...fields });
   await load();
 }
 
 // ── 그리기 ───────────────────────────────────────────
+const signed = () => (me ? { by: me } : {});
+const by = (i, k) => (i[k] && i.by?.[k] ? ` by-${i.by[k]}` : '');
 const icon = name => {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.append(document.createElementNS('http://www.w3.org/2000/svg', 'use'));
@@ -163,6 +168,9 @@ function drawHeader() {
   const name = current() ? `${current().name}, ` : '';
   $('#collected').textContent = name + (status.collecting ? (web ? '공고를 모으는 중. 3~4분 걸림' : '공고를 모으는 중') : last ? `${last}에 수집함${failed ? `, ${failed}곳 실패` : ''}` : '아직 모은 적 없음');
   $('#collect').textContent = web ? (status.untouched ? '내 조건 정하기' : '내 조건') : status.collecting ? '수집 중' : '지금 수집';
+  $('.here-only').textContent = !status.marks ? '조건과 표시는 이 브라우저에만 저장됨. 다른 기기에서는 따로 정해야 함'
+    : status.together === 'on' ? '표시는 초대받은 사람과 함께 씀. 회사 조건은 이 브라우저에만 저장됨' : `표시를 함께 쓰지 못하는 중: ${status.together}`;
+  Object.assign($('#companies .who'), { hidden: !status.marks, textContent: `내 캐릭터: ${WHO[me] || '고르지 않음'}` });
   for (const b of $$('.again')) Object.assign(b, { hidden: !(web && status.run), disabled: !!status.collecting, textContent: status.collecting ? '수집 중' : '지금 수집' });
 }
 
@@ -190,7 +198,9 @@ function chips(i) {
   if (i.new) out.push(el('span', { className: 'chip' }, '새로 옴'));
   if (i.prev_due && !i.ended) out.push(el('span', { className: 'chip warn' }, '마감 바뀜'));
   if (notYet(i)) out.push(el('span', { className: 'chip check' }, '접수 전'));
-  if (i.star) out.push(el('span', { className: 'chip star-on' }, '관심'));
+  if (i.hidden && i.by?.hidden) out.push(el('span', { className: `chip${by(i, 'hidden')}` }, `${WHO[i.by.hidden]} 제외`));
+  if (i.star) out.push(el('span', { className: `chip star-on${by(i, 'star')}` }, '관심'));
+  if (i.memo && status.marks) out.push(el('span', { className: `chip memo${by(i, 'memo')}` }, i.memo.length > 16 ? `${i.memo.slice(0, 16)}…` : i.memo));
   if (i.applied) out.push(el('span', { className: 'chip applied' }, '지원함'));
   if (i.words.length) out.push(el('span', { className: 'chip match' }, i.words.join(', ')));
   if (foldWhy(i)) out.push(el('span', { className: 'chip' }, foldWhy(i)));
@@ -225,12 +235,13 @@ async function exclude(i, on, from) {
   const who = company;
   i = items.find(x => x.id === i.id) || i;  // 되돌리기를 누르기 전에 목록을 새로 읽었을 수 있다
   i.hidden = on;  // 여러 건을 잇달아 제외할 수 있게 저장을 기다리지 않고 바로 뺀다
+  if (me) i.by = { ...i.by, hidden: me };
   draw();
   const left = $$('#rows .out');
   if (at >= 0) left[Math.min(at, left.length - 1)]?.focus({ preventScroll: true });
   say(`${on ? '제외함' : '되돌림'}: ${i.title}`, el('button', { type: 'button', onclick: () => exclude(i, on ? 0 : 1) }, on ? '되돌리기' : '다시 제외'));
   try {
-    await ask('/api/mark', { id: i.id, company: who, hidden: on });
+    await ask('/api/mark', { id: i.id, company: who, ...signed(), hidden: on });
   } catch (e) {
     say(`저장하지 못함: ${e.message}`);
     await load().catch(() => {});
@@ -305,7 +316,11 @@ function drawDetail() {
   $('dl', d).replaceChildren(...facts.filter(f => f[1]).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
   $('.text', d).textContent = i.summary || '';
   $('.also', d).replaceChildren(...(i.also.length ? ['다른 곳에도 올라옴:', ...i.also.map(a => el('a', { href: a.url, target: '_blank', rel: 'noopener noreferrer' }, a.org))] : []));
-  for (const b of $$('[data-mark]', d)) b.setAttribute('aria-pressed', !!i[b.dataset.mark]);
+  for (const b of $$('[data-mark]', d)) {
+    b.setAttribute('aria-pressed', !!i[b.dataset.mark]);
+    b.className = `btn line${by(i, b.dataset.mark)}`;
+  }
+  $('[data-field=memo]', d).className = by(i, 'memo').trim();
   for (const f of $$('[data-field]', d)) if (f !== document.activeElement) f.value = i[f.dataset.field].slice(0, f.type === 'date' ? 10 : undefined);
 }
 
@@ -396,6 +411,15 @@ async function sendCompany(path, body, next) {
 }
 
 $('#companies').addEventListener('beforetoggle', drawCompanies);
+$('#companies .who').onclick = () => { $('#companies').hidePopover(); $('#who').showModal(); };
+for (const b of $$('#who [data-who]')) {
+  b.onclick = () => {
+    me = b.dataset.who;
+    localStorage.setItem('me', me);
+    $('#who').close();
+    draw();
+  };
+}
 $('#companies .add').onclick = () => editCompany(null);
 $('#company .close').onclick = () => $('#company').close();
 $('#company form').onsubmit = e => {
@@ -452,7 +476,8 @@ for (const f of $$('#detail [data-field]')) {
 addEventListener('hashchange', route);
 
 window.board = {
-  flags, select, saveMark, exclude, fillTop, tone, daysText, daysLeft, dueText, icon,
+  flags, select, saveMark, exclude, fillTop, tone, daysText, daysLeft, dueText, icon, by,
+  get me() { return me; },
   get items() { return items; }, get company() { return company; }, get filter() { return filter; },
   count: k => items.filter(i => listed(i) && !i.ended && tabOf(i) === k).length,
   openTab(k) { tab = k; filter = 'all'; location.hash = '#list'; draw(); },
@@ -464,6 +489,7 @@ document.body.classList.toggle('web', !!web);
 route();
 if (web) await web.enter($('#invite'));
 await load().catch(() => {});
+if (status.marks && !me) $('#who').showModal();  // 함께 쓰는 화면에서는 누구인지부터 고른다
 watch();
 import('./hike.js').catch(error => {
   console.error(error);  // 3D를 켜지 못하는 PC에서는 목록을 바로 보여 준다

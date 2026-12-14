@@ -1,9 +1,9 @@
-// 웹에서는 서버 대신 이 파일이 답한다. 회사 조건과 표시는 이 브라우저에만 저장하고 어디에도 보내지 않는다
+// 웹에서는 서버 대신 이 파일이 답한다. 회사 조건은 이 브라우저에만 저장한다. 표시는 함께 쓰기가 켜져 있을 때만 비공개 저장소로 보낸다
 import { foldReason, foundWords, split } from './match.js';
 
 const EMPTY = { region: '', founded: '', trades: [], words: '', avoid: '', also: [] };
 const FACTS = ['my_due', 'my_kind'];  // 공고의 사실을 바로잡은 것이라 모든 회사가 함께 쓴다. 회사 번호 0으로 담는다
-const NONE = { star: 0, applied: 0, hidden: 0, memo: '', my_due: '', my_kind: '' };
+const NONE = { star: 0, applied: 0, hidden: 0, memo: '', my_due: '', my_kind: '', by: {} };  // by: 표시마다 누가 남겼는지
 const read = (key, empty) => JSON.parse(localStorage.getItem(key)) ?? empty;
 const write = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 const companies = () => read('companies', [{ id: 1, name: '내 회사', ...EMPTY }]);
@@ -72,19 +72,83 @@ function board(wanted) {
   return { now, company: company.id, items: shown };
 }
 
-function mark({ id, company, ...fields }) {
-  const item = shown.find(i => i.id === id), marks = read('marks', {}), kept = read('kept', {});
-  if (!item) throw new Error('없는 공고');
+function put(marks, kept, { item, company, fields, by }) {
   for (const url of urls(item)) {
     for (const [k, v] of Object.entries(fields)) {
       const key = `${FACTS.includes(k) ? 0 : company} ${url}`;
-      marks[key] = { ...marks[key], [k]: v };
+      marks[key] = { ...marks[key], [k]: v, by: { ...marks[key]?.by, [k]: by } };
     }
   }
-  kept[item.url] ??= data.items.find(i => i.id === id);
+  kept[item.url] ??= item.whole;
+}
+
+// ── 함께 쓰는 표시 ─────────────────────────────────────
+// 비공개 저장소의 marks.json 하나에 담는다. 회사 번호는 브라우저마다 달라 모두 0으로 담는다
+// shortcut: GitHub가 한 번에 1MB까지만 돌려준다(표시 수천 건), 넘으면 파일을 해마다 나눈다
+const b64 = s => btoa(Array.from(new TextEncoder().encode(s), b => String.fromCharCode(b)).join(''));
+const text = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
+let together = '';  // 빈 글이면 함께 쓰지 않는 화면, 'on'이면 켜짐, 그 밖은 못 쓰는 까닭
+let queue = Promise.resolve();  // 저장은 한 번에 하나씩 한다
+
+async function remote(m, body) {
+  const r = await fetch(`https://api.github.com/repos/${m.repo}/contents/marks.json`, {
+    method: body ? 'PUT' : 'GET', cache: 'no-store', headers: { Authorization: `Bearer ${m.token}`, Accept: 'application/vnd.github+json' }, body: body && JSON.stringify(body),
+  }).catch(() => { throw new Error('GitHub에 닿지 못함. 잠시 뒤 다시 해 볼 것'); });
+  if (r.status === 404 && !body) return { doc: { marks: {}, kept: {} } };  // 아직 아무도 표시하지 않았다
+  if (!r.ok) throw Object.assign(new Error([401, 403, 404].includes(r.status) ? '표시 열쇠가 끝났거나 맞지 않음. 관리자에게 알릴 것' : `GitHub가 ${r.status} 오류를 돌려줌`), { status: r.status });
+  if (body) return {};
+  const got = await r.json();
+  return { doc: JSON.parse(text(got.content)), sha: got.sha };
+}
+const send = (m, doc, sha) => remote(m, { message: '표시', content: b64(JSON.stringify(doc)), sha });
+const adopt = doc => { write('marks', doc.marks); write('kept', { ...read('kept', {}), ...doc.kept }); };
+
+async function push(m, change) {
+  for (let n = 0; ; n++) {
+    const { doc, sha } = await remote(m);
+    put(doc.marks, doc.kept, change);
+    try {
+      await send(m, doc, sha);
+      return adopt(doc);
+    } catch (e) {
+      if (![409, 422].includes(e.status) || n > 2) throw e;  // 동료가 같은 순간에 저장했다. 다시 읽어 그 위에 얹는다
+    }
+  }
+}
+
+async function pull() {
+  const m = data.status.marks;
+  if (!m) return;
+  await queue.catch(() => {});  // 저장하던 것이 끝난 뒤에 읽어야 방금 누른 표시가 되돌아가지 않는다
+  try {
+    const { doc, sha } = await remote(m);
+    if (!localStorage.getItem('joined')) {  // 이 브라우저에만 있던 표시를 처음 한 번 합친다
+      const mine = Object.entries(read('marks', {}));
+      for (const [key, v] of mine) {
+        const k = `0 ${key.slice(key.indexOf(' ') + 1)}`;
+        doc.marks[k] = { ...v, ...doc.marks[k] };
+      }
+      doc.kept = { ...read('kept', {}), ...doc.kept };
+      if (mine.length) await send(m, doc, sha);
+      localStorage.setItem('joined', '1');
+    }
+    adopt(doc);
+    together = 'on';
+  } catch (e) {
+    together = e.message;
+  }
+}
+
+async function mark({ id, company, by, ...fields }) {
+  const item = shown.find(i => i.id === id), marks = read('marks', {}), kept = read('kept', {});
+  if (!item) throw new Error('없는 공고');
+  const m = data.status.marks, whole = data.items.find(i => i.id === id);
+  const change = { item: { url: item.url, also: item.also, whole: m && whole ? { ...whole, summary: '' } : whole }, company: m ? 0 : company, fields, by };
+  put(marks, kept, change);
   write('kept', kept);
   write('marks', marks);
-  return { ok: true };
+  if (m) await (queue = queue.catch(() => {}).then(() => push(m, change)));
+  return { ok: true };  // 저장하지 못하면 다음에 읽을 때 pull이 이 표시를 되돌린다. 닿지 못해 못 읽은 동안에는 이 브라우저에 남는다
 }
 
 function save({ id, ...given }) {
@@ -120,14 +184,17 @@ async function collect() {
   return { started: true };
 }
 
+let fresh = null;
+const sync = () => (fresh ??= load().then(pull).finally(() => { fresh = null; }));  // 목록과 상태를 함께 물어도 한 번만 읽는다
+
 export async function ask(path, body) {
   const [what, query] = path.split('?');
-  if (what === '/api/status' || !data) await load();
+  if (what === '/api/status' || what === '/api/items' || !data) await sync();
   if (what === '/api/collect') return collect();
   if (what === '/api/items') return board(Number(new URLSearchParams(query).get('company')));
   if (what === '/api/mark') return mark(body);
   if (what === '/api/company') return save(body);
   if (what === '/api/company/delete') return drop(body);
-  return { ...data.status, run: !!data.status.run, companies: companies(), collecting: collecting(), untouched: !localStorage.getItem('companies'),
+  return { ...data.status, run: !!data.status.run, marks: !!data.status.marks, together, companies: companies(), collecting: collecting(), untouched: !localStorage.getItem('companies'),
     choices: { region: Object.keys(data.rules.regions), trades: Object.keys(data.rules.trades), also: data.rules.also } };
 }

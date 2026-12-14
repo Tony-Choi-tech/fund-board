@@ -56,19 +56,29 @@ def lock(key):
     return AESGCM(base64.urlsafe_b64decode(key + '='))
 
 
-def run_from(env):
-    """웹 화면의 '지금 수집'이 쓸 것. 이 저장소의 실행만 누를 수 있게 좁힌 토큰만 받는다. 없으면 단추를 숨긴다."""
-    repo, token = env.get('GITHUB_REPOSITORY', ''), env.get('RUN_TOKEN', '').strip()
+def token_from(env, name, tail=''):
+    """웹 화면이 GitHub에 부탁할 때 쓸 것. 저장소 하나만 고른 토큰만 받는다. 없으면 그 기능을 숨긴다."""
+    repo, token = env.get('GITHUB_REPOSITORY', ''), env.get(name, '').strip()
     if not token or not repo:
         return None
     if not re.fullmatch(r'github_pat_\w{20,}', token):  # 옛 방식 토큰(ghp_)은 계정 전체에 닿을 수 있어 싣지 않는다
-        raise ValueError('RUN_TOKEN은 이 저장소만 고른 fine-grained 토큰이어야 함')
-    return {'repo': repo, 'token': token}
+        raise ValueError(f'{name}은 저장소 하나만 고른 fine-grained 토큰이어야 함')
+    return {'repo': repo + tail, 'token': token}
 
 
-def build(path, out, key, run=None):
+def run_from(env):
+    """'지금 수집' 단추: 이 저장소의 실행을 누른다."""
+    return token_from(env, 'RUN_TOKEN')
+
+
+def marks_from(env):
+    """함께 쓰는 표시: 공개 저장소에 두면 안 되므로 이름 끝에 -marks가 붙은 비공개 저장소에 둔다."""
+    return token_from(env, 'MARK_TOKEN', '-marks')
+
+
+def build(path, out, key, run=None, marks=None):
     box, made = lock(key), data(path)
-    made['status']['run'] = run  # 공고와 함께 잠근다. 초대 주소가 있는 사람만 꺼낼 수 있다
+    made['status'].update(run=run, marks=marks)  # 공고와 함께 잠근다. 초대 주소가 있는 사람만 꺼낼 수 있다
     if not made['items']:
         raise ValueError('공고가 하나도 없음. 먼저 올린 화면을 그대로 둠')
     shutil.copytree(WEB, out, dirs_exist_ok=True)
@@ -84,10 +94,10 @@ def main():
     path, out = map(Path, sys.argv[1:3])
     key = os.environ.get('WEB_KEY', '').strip()
     lock(key)  # 열쇠가 없으면 모으기 전에 멈춘다
-    run = run_from(os.environ)
+    run, marks = run_from(os.environ), marks_from(os.environ)
     path.parent.mkdir(parents=True, exist_ok=True)
     collect(path, [s.id for s in PUBLIC])
-    made = build(path, out, key, run)
+    made = build(path, out, key, run, marks)
     print(f"공고 {len(made['items'])}건")
     for s in made['status']['sources']:
         print(f"{s['name']}: {'정상' if s['ok'] else s['error']}")

@@ -137,6 +137,65 @@ class Publish(unittest.TestCase):
         self.assertEqual(got['calls'], [call, call])  # 거절된 한 번과 받아들여진 한 번. 모으는 중에 또 눌러도 다시 부탁하지 않는다
         self.assertEqual((got['during'], got['after']), ([True, True], False))
 
+    def test_marks_token_points_at_the_private_twin(self):
+        token = 'github_pat_' + 'A1b2' * 10
+        self.assertEqual(publish.marks_from({'GITHUB_REPOSITORY': 'me/board', 'MARK_TOKEN': token}), {'repo': 'me/board-marks', 'token': token})
+        self.assertIsNone(publish.marks_from({'GITHUB_REPOSITORY': 'me/board'}))
+        with self.assertRaises(ValueError):
+            publish.marks_from({'GITHUB_REPOSITORY': 'me/board', 'MARK_TOKEN': 'ghp_' + 'a' * 36})
+
+    @unittest.skipUnless(NODE, 'node가 있을 때만 돌린다')
+    def test_two_people_share_marks(self):
+        self.put(Item('kised', '가기관', '가 공고', 'https://a.kr/1', 'gov', 'date', due='2099-01-01'),
+                 Item('kised', '나기관', '나 공고', 'https://a.kr/2', 'gov', 'always'), at='2026-12-01T09:00')
+        made = publish.data(self.db)
+        made['status']['marks'] = {'repo': 'me/board-marks', 'token': 'github_pat_x'}
+        got = node(r"""import { readFileSync } from 'node:fs';
+            const { data, key } = JSON.parse(readFileSync(0, 'utf8')), out = {};
+            const tony = { key, marks: JSON.stringify({ '1 https://a.kr/1': { star: 1 } }) }, mate = { key };
+            let box = tony;
+            globalThis.localStorage = { getItem: k => box[k] ?? null, setItem: (k, v) => { box[k] = v; } };
+            const raw = Buffer.from(key, 'base64url'), iv = new Uint8Array(12), far = { doc: null, sha: 0, clash: 0, refuse: 0, puts: 0 };
+            globalThis.fetch = async (url, how) => {
+              if (url === 'data.bin') {
+                const packed = await new Response(new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+                const k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+                return { ok: true, arrayBuffer: async () => new Uint8Array(Buffer.concat([iv, Buffer.from(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, packed))])).buffer };
+              }
+              if (url !== 'https://api.github.com/repos/me/board-marks/contents/marks.json' || how.headers.Authorization !== 'Bearer github_pat_x') throw new Error(url);
+              if (how.method === 'GET') return far.doc === null ? { ok: false, status: 404 } : { ok: true, status: 200, json: async () => ({ content: Buffer.from(far.doc).toString('base64').replace(/(.{60})/g, '$1\n'), sha: `${far.sha}` }) };
+              const sent = JSON.parse(how.body);
+              if (far.refuse) return { ok: false, status: 401 };
+              if (far.clash-- > 0 || (far.doc !== null && sent.sha !== `${far.sha}`)) return { ok: false, status: 409 };
+              far.doc = Buffer.from(sent.content, 'base64').toString();
+              far.sha++;
+              far.puts++;
+              return { ok: true, status: 200 };
+            };
+            const { ask } = await import('./local.js');
+            const see = async () => Object.fromEntries((await ask('/api/items?company=1')).items.map(i => [i.url.slice(-1), [i.star, i.hidden, i.memo, i.by]]));
+            const id = async n => (await ask('/api/items?company=1')).items.find(i => i.url.endsWith(n)).id;
+            const status = await ask('/api/status');
+            out.status = [status.marks, status.together, JSON.stringify(status).includes('github_pat')];
+            far.clash = 1;  // 동료가 같은 순간에 저장한 것처럼 한 번 어긋난다
+            await ask('/api/mark', { id: await id('2'), company: 1, by: 'panda', hidden: 1 });
+            box = mate;
+            out.mate = await see();
+            await ask('/api/mark', { id: await id('1'), company: 1, by: 'axl', memo: '한글 메모' });
+            box = tony;
+            out.tony = await see();
+            out.puts = far.puts;
+            far.refuse = 1;
+            out.refused = await ask('/api/mark', { id: await id('1'), company: 1, by: 'panda', star: 0 }).then(() => 'saved', e => e.message);
+            out.kept = (await see())['1'][0];  // 저장하지 못한 표시는 화면에서도 되돌린다
+            console.log(JSON.stringify(out));""", {'data': made, 'key': KEY})
+        self.assertEqual(got['status'], [True, 'on', False])
+        self.assertEqual(got['mate'], {'1': [1, 0, '', {}], '2': [0, 1, '', {'hidden': 'panda'}]})  # 예전에 이 브라우저에만 있던 관심도 합쳐진다
+        self.assertEqual(got['tony'], {'1': [1, 0, '한글 메모', {'memo': 'axl'}], '2': [0, 1, '', {'hidden': 'panda'}]})
+        self.assertEqual(got['puts'], 3)
+        self.assertIn('표시 열쇠', got['refused'])
+        self.assertEqual(got['kept'], 1)
+
     def test_private_sources_stay_on_this_pc(self):
         names = {s['id'] for s in publish.data(self.db)['status']['sources']}
         self.assertFalse(names & {'nipa', 'platum', 'wowtale', 'venturesquare', 'startuprecipe'})
