@@ -6,7 +6,7 @@ import threading
 import time
 import urllib.request
 from contextlib import closing
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -255,16 +255,27 @@ def already_running(port=PORT):
         return False
 
 
+TIMES = ('09:00', '10:30', '12:00', '15:00', '18:00', '21:00')  # 자동으로 모으는 시각. 밤에는 쉰다
+
+
+def next_time(at):
+    """at('YYYY-MM-DDTHH:MM') 뒤에 처음 오는 수집 시각."""
+    later = [t for t in TIMES if t > at[11:]]
+    day = at[:10] if later else (date.fromisoformat(at[:10]) + timedelta(days=1)).isoformat()
+    return f'{day}T{(later or TIMES)[0]}'
+
+
 def keep_fresh(db):
-    """켤 때 1시간, 켜 둔 동안에는 6시간이 지난 출처를 다시 모은다. 실패한 곳은 30분마다 다시 해 본다."""
-    fresh, retry = 60, 0
+    """켤 때 한 번, 그 뒤에는 TIMES의 시각마다 모은다. 방금(1시간 안에) 모은 출처는 건너뛴다."""
+    due = now()
     while True:
-        try:
-            with closing(open_db(db)) as found:
-                need = stale(found, now(), fresh, retry)
-            if need:
-                collect(db, need)
-            fresh, retry = 360, 30
-        except Exception as e:  # 여기서 멈추면 껐다 켤 때까지 새 공고가 들어오지 않는다
-            print(f'자동 수집을 하지 못함. 10분 뒤 다시 함: {type(e).__name__}')
-        time.sleep(600)
+        if now() >= due:  # 시계를 보고 정하므로 PC가 잠들었다 깨어나도 지나간 시각을 바로 챙긴다
+            try:
+                with closing(open_db(db)) as found:
+                    need = stale(found, now(), 60, 0)
+                if need:
+                    collect(db, need)
+            except Exception as e:  # 여기서 멈추면 껐다 켤 때까지 새 공고가 들어오지 않는다
+                print(f'자동 수집을 하지 못함. 다음 시각에 다시 함: {type(e).__name__}')
+            due = next_time(now())
+        time.sleep(30)

@@ -62,7 +62,8 @@ const flags = (kind = filter) => {
 // ── 서버와 주고받기 ─────────────────────────────────────
 async function ask(path, body) {
   if (web) return web.ask(path, body);
-  const r = await fetch(path, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch(path, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    .catch(() => { throw new Error('사이트가 꺼져 있음. 실행.bat을 다시 열고 이 화면을 새로 고쳐야 함'); });
   const data = await r.json();
   if (!r.ok) throw new Error(data.error);
   return data;

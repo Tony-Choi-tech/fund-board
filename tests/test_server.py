@@ -120,5 +120,14 @@ class Server(Site):
         self.assertFalse(server.already_running(1))
 
 
+class Times(unittest.TestCase):
+    def test_next_time(self):
+        for at, want in (('2026-12-14T08:59', '2026-12-14T09:00'), ('2026-12-14T09:00', '2026-12-14T10:30'),
+                         ('2026-12-14T10:30', '2026-12-14T12:00'), ('2026-12-14T20:59', '2026-12-14T21:00'),
+                         ('2026-12-14T21:00', '2026-12-15T09:00'), ('2026-12-31T23:10', '2027-01-01T09:00'),
+                         ('2026-12-14T03:00', '2026-12-14T09:00')):
+            self.assertEqual(server.next_time(at), want)
+
+
 if __name__ == '__main__':
     unittest.main()
