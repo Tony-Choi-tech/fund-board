@@ -238,9 +238,14 @@ function chips(i) {
 function row(i) {
   const noTime = i.due_type === 'date' && !i.due.includes('T') && !i.ended;
   const button = el('button', { type: 'button', className: 'open' }, i.title);
-  const out = el('button', { type: 'button', className: 'out' }, i.hidden ? '되돌리기' : '제외');
+  const out = el('button', { type: 'button', className: 'out' }, i.ended ? '삭제하기' : i.hidden ? '되돌리기' : '제외');
   out.setAttribute('aria-label', `${i.title} ${out.textContent}`);
-  out.onclick = e => { e.stopPropagation(); exclude(i, i.hidden ? 0 : 1, out.closest('tr')); };
+  out.onclick = e => {
+    e.stopPropagation();
+    if (!i.ended) return exclude(i, i.hidden ? 0 : 1, out.closest('tr'));
+    // 마감된 공고는 표시가 있어서 남아 있는 것이다. 표시를 모두 풀면 목록에서 빠진다
+    if (confirm(`마감된 공고를 삭제함. 관심, 지원함, 메모도 함께 지워지고 되돌릴 수 없음.\n\n${i.title}`)) saveMark(i.id, { star: 0, applied: 0, hidden: 0, memo: '', my_due: '' });
+  };
   return el('tr', { onclick: () => select(i.id) },
     el('td', { className: isSoon(i) ? 'soon' : '' }, daysText(i)),
     el('td', {}, el('span', { className: `dot ${i.kind}` }), KINDS[i.kind]),
