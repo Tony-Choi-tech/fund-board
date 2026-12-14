@@ -49,17 +49,15 @@ nav a[aria-current] { border-color: var(--ink); }
 .chip.check { background: none; color: var(--ink); outline: 1px dashed var(--ink); outline-offset: -1px; }
 .chip.match { background: #dff1e6; color: #0b5c37; }
 .chip.warn { background: #ffe9e0; color: #8f2b07; }
-/* 누가 남긴 표시인지: 레서판다는 청색, 액슬은 녹색. 메모 글씨는 레서판다가 주황색 */
+/* 누가 남긴 표시인지: 레서판다는 청색, 액슬은 녹색. 메모는 누가 남겼든 주황색 */
 .chip.by-panda { background: #dfe9fb; color: #1d4fb5; }
 .chip.by-axl { background: #dff1e6; color: #0b5c37; }
-.chip.memo { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.chip.memo.by-panda { background: #ffe9e0; color: #8f2b07; }
+.chip.memo { max-width: 100%; overflow: hidden; text-overflow: ellipsis; background: #ffe9e0; color: #8f2b07; }
 .btn.line.by-panda[aria-pressed=true] { background: var(--event); border-color: var(--event); }
 .btn.line.by-axl[aria-pressed=true] { background: var(--invest); border-color: var(--invest); }
 .star.by-panda[aria-pressed=true] svg { fill: var(--event); }
 .star.by-axl[aria-pressed=true] svg { fill: var(--invest); }
-textarea.by-panda { color: #b23a0b; }
-textarea.by-axl { color: #0b5c37; }
+.fields textarea[data-field=memo] { color: #b23a0b; }
 
 /* 하이킹 */
 #hike { position: fixed; inset: 0; background: linear-gradient(#8fcbec, #d9eef6 60%, #86c25a 60%); }
