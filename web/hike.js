@@ -283,7 +283,7 @@ function build() {
   $('#empty').hidden = list.length > 0;
 }
 
-// ── 걷는 캐릭터: 레서판다와 액슬 ──────────────────────────────
+// ── 걷는 캐릭터: 노랑이와 초록이 ──────────────────────────────
 const add = (to, shape, mat, x, y, z, sx = 1, sy = sx, sz = sx) => {
   const m = new T.Mesh(shape, mat);
   m.position.set(x, y, z);
@@ -330,46 +330,9 @@ function character(build) {
   return { root, parts };
 }
 
-const CAST = {
-  panda: character(joint => {
-    const [rust, white, dark, yellow, blue, tan, red] = ['#c4481f', '#fffaf0', '#33211b', '#f7c21c', '#2762d6', '#e8c39a', '#b3261e'].map(stuff);
-    const body = joint('body', 0, 0, 0);
-    for (const [y, r] of [[0.72, 0.5], [0.95, 0.53], [1.17, 0.46]]) add(body, fine, yellow, 0, y, 0, r, 0.2, r * 0.88);
-    add(body, new T.TorusGeometry(0.3, 0.07, 10, 24).rotateX(Math.PI / 2), red, 0, 1.33, 0);
-    patch(body, 0.93, 0.49);
-    const head = joint('head', 0, 1.42, 0, body);
-    add(head, fine, rust, 0, 0.5, 0, 0.74, 0.64, 0.64);
-    for (const x of [-1, 1]) {
-      add(head, fine, rust, x * 0.52, 1, -0.04, 0.27, 0.27, 0.14);
-      add(head, fine, white, x * 0.52, 0.99, 0.06, 0.17, 0.18, 0.08);
-      add(head, fine, white, x * 0.46, 0.33, 0.36, 0.28, 0.23, 0.26);
-      add(head, fine, white, x * 0.27, 0.83, 0.5, 0.13, 0.075, 0.06);
-      add(head, fine, dark, x * 0.26, 0.56, 0.59, 0.075, 0.105, 0.05);
-      add(head, ball, white, x * 0.26 + 0.025, 0.6, 0.635, 0.025);
-    }
-    add(head, fine, white, 0, 0.35, 0.58, 0.25, 0.17, 0.16);
-    add(head, fine, dark, 0, 0.42, 0.74, 0.085, 0.07, 0.05);
-    add(head, trunk, stuff('#4c9a2a'), 0, 1.2, 0, 0.16, 0.2, 0.16);
-    add(head, fine, stuff('#6db83b'), 0.12, 1.31, 0, 0.26, 0.035, 0.12);
-    for (const [name, x] of [['armL', -0.5], ['armR', 0.5]]) {
-      const arm = joint(name, x, 1.18, 0, body);
-      add(arm, fine, yellow, Math.sign(x) * 0.06, -0.12, 0, 0.19);
-      add(arm, fine, yellow, Math.sign(x) * 0.1, -0.33, 0.03, 0.17);
-      add(arm, fine, dark, Math.sign(x) * 0.12, -0.52, 0.06, 0.14);
-      if (x > 0) add(arm, new T.CylinderGeometry(0.035, 0.035, 1.75, 8), tan, 0.14, -0.36, 0.2);  // 지팡이
-    }
-    for (const [name, x] of [['legL', -0.23], ['legR', 0.23]]) {
-      const leg = joint(name, x, 0.56, 0);
-      add(leg, fine, dark, 0, -0.16, 0, 0.18, 0.24, 0.18);
-      add(leg, fine, blue, 0, -0.42, 0.07, 0.19, 0.13, 0.26);
-    }
-    const tail = joint('tail', 0, 0.68, -0.4, body);
-    [[0, 0, -0.1, 0.2], [0.06, 0.06, -0.32, 0.23], [0.13, 0.2, -0.52, 0.25], [0.2, 0.42, -0.66, 0.25], [0.26, 0.66, -0.7, 0.22], [0.3, 0.86, -0.66, 0.16]]
-      .forEach(([x, y, z, r], n) => add(tail, fine, n % 2 ? tan : rust, x, y, z, r));
-  }),
-  // 액슬: 더듬이 하나, 작은 귀, 팔 넷이 달린 초록 털뭉치. 등에 하트가 있다
-  axl: character(joint => {
-    const [fur, limb, inner, bulb, dark, white] = ['#86b52f', '#6f9a2a', '#b9d94a', '#d6f2cf', '#1b1b1b', '#ffffff'].map(stuff);
+// 더듬이 하나, 작은 귀, 팔 넷이 달린 털뭉치. 등에 하트가 있다. 둘은 색만 다르다
+const axl = (...colors) => character(joint => {
+    const [fur, limb, inner, bulb, dark, white] = [...colors, '#1b1b1b', '#ffffff'].map(stuff);
     const body = joint('body', 0, 0, 0);
     add(body, fine, fur, 0, 0.84, 0, 0.66, 0.72, 0.58);
     for (const x of [-0.36, 0, 0.36]) add(body, fine, fur, x, 0.3, 0, 0.22, 0.2, 0.3);  // 아랫단의 물결
@@ -390,8 +353,9 @@ const CAST = {
     }
     for (const [name, x] of [['legL', -0.22], ['legR', 0.22]]) add(joint(name, x, 0.3, 0), fine, limb, 0, -0.14, 0.04, 0.16, 0.17, 0.2);
     joint('tail', 0, 0.5, -0.5, body);
-  }),
-};
+});
+// 저장된 표시에 이미 panda, axl로 적혀 있어 열쇠 이름은 그대로 둔다. panda가 노랑이, axl이 초록이다
+const CAST = { panda: axl('#f5c518', '#d9a70f', '#ffe680', '#fff3c4'), axl: axl('#86b52f', '#6f9a2a', '#b9d94a', '#d6f2cf') };
 let panda, parts;  // 지금 걷는 캐릭터
 function wear() {
   const next = CAST[board.me] || CAST.panda;

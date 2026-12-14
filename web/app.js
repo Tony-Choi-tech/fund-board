@@ -10,7 +10,7 @@ const el = (tag, props = {}, ...kids) => {
 
 const KINDS = { invest: '투자사 모집', gov: '지원사업', event: '행사', news: '소식' };
 const PILLS = { all: '전체', match: '낱말 맞음', soon: '7일 안', invest: '모집', gov: '지원사업', event: '행사' };
-const WHO = { panda: '레서판다', axl: '액슬' };  // 표시를 함께 쓰는 화면에서 누가 남겼는지 가르는 캐릭터
+const WHO = { panda: '노랑이', axl: '초록이' };  // 표시를 함께 쓰는 화면에서 누가 남겼는지 가르는 캐릭터
 const TABS = { date: '마감 있음', quick: '빨리 신청', always: '언제나 신청', unknown: '마감 확인 필요', news: '소식', mine: '선택함', out: '제외함' };
 
 let items = [];
