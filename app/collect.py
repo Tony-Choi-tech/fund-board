@@ -68,6 +68,8 @@ def _why(error, key):
         if error.code == 403 and '//apis.data.go.kr/' in error.url:
             return '활용신청이 아직 안 되었거나 인증키가 다름'
         return f'사이트가 {error.code} 오류를 돌려줌'
+    if isinstance(error, TimeoutError) or isinstance(getattr(error, 'reason', None), TimeoutError):
+        return '응답이 늦어 끊음'
     if isinstance(error, (URLError, TimeoutError, ConnectionError)):
         return '접속되지 않음'
     text = f'{error}' if isinstance(error, ValueError) else f'읽는 중 오류: {error}'

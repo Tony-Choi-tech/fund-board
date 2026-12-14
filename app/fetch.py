@@ -4,6 +4,7 @@ import re
 import ssl
 import threading
 import time
+import urllib.error
 import urllib.request
 from collections import defaultdict
 from pathlib import Path
@@ -24,13 +25,20 @@ _last = defaultdict(float)
 def fetch(url):
     host = urlsplit(url).netloc
     with _locks[host]:
-        time.sleep(max(0, _last[host] + GAP[host] - time.monotonic()))
-        try:
-            request = urllib.request.Request(url, headers={'User-Agent': AGENT})
-            with urllib.request.urlopen(request, timeout=15, context=_tls) as r:
-                body = r.read(LIMIT + 1)
-        finally:
-            _last[host] = time.monotonic()
+        for wait in (15, 40):  # 끊기면 더 오래 기다리며 한 번만 다시 연다. GitHub 서버에서는 공공 API가 가끔 끊긴다
+            time.sleep(max(0, _last[host] + GAP[host] - time.monotonic()))
+            try:
+                request = urllib.request.Request(url, headers={'User-Agent': AGENT})
+                with urllib.request.urlopen(request, timeout=wait, context=_tls) as r:
+                    body = r.read(LIMIT + 1)
+                break
+            except urllib.error.HTTPError:  # 사이트가 대답한 거절은 다시 물어도 같다
+                raise
+            except (urllib.error.URLError, TimeoutError, ConnectionError):
+                if wait == 40:
+                    raise
+            finally:
+                _last[host] = time.monotonic()
     if len(body) > LIMIT:
         raise ValueError('화면이 5MB보다 큼')
     for charset in ('utf-8-sig', 'cp949'):
