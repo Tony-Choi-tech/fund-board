@@ -1,4 +1,6 @@
+import re
 import unittest
+from pathlib import Path
 from datetime import date
 
 from app.match import check_company, fold_reason, found_words
@@ -26,7 +28,7 @@ class Fold(unittest.TestCase):
             'Announcement for the “Startup Korea Special Visa”': '비자, 귀화', '우수인재 특별귀화 추천 신청 모집 공고': '비자, 귀화',
             '2026년 중앙부처 창업지원사업 통합공고': '여러 사업 안내', '하반기 직원 채용 공고': '채용', '홍보 용역 입찰 공고': '입찰',
             'AI 기술개발 과제 주관기관 모집': '', '데이터 공급 지원사업 수행기관 모집 공고': '', '스타트업 전문 멘토링 참여기업 모집': '',
-            '청년 채용 지원사업 참여기업 모집': '', '해외 입찰 지원사업 참가기업 모집': ''})
+            '청년 채용 지원사업 참여기업 모집': '', '해외 입찰 지원사업 참가기업 모집': '', '2026년 SW개발자 채용기업 모집 공고': ''})
         self.assertEqual(fold('창업중심대학 신규 주관기관 모집공고', source='kised'), '운영기관 모집')
 
     def test_trade_depends_on_company(self):
@@ -72,6 +74,17 @@ class Fold(unittest.TestCase):
     def test_own_settings(self):
         self.assertEqual(fold('메타버스 기업 모집', BEAUTY), '빼는 낱말: 메타버스')
         self.assertEqual(fold('운영기관 모집 공고', BEAUTY), '')
+
+
+class Hire(unittest.TestCase):
+    def test_what_counts_as_hiring_support(self):
+        code = (Path(__file__).parent.parent / 'web' / 'app.js').read_text('utf-8')
+        hire = re.compile(re.search(r'const HIRE = /(.+)/;', code)[1])
+        for title in ('청년일자리도약장려금 참여기업 모집', '미래내일 일경험 참여기업', '중소기업 연구인력지원사업 공고', '현장실습 훈련(시니어인턴십)',
+                      '워라밸 포인트제 참여기업', 'K-뉴딜아카데미 사업 참여기업 모집', '중장년 경력 인재 지원(채용형)'):
+            self.assertTrue(hire.search(title), title)
+        for title in ('이공계 연구생활장려금 지원', '중장년 최초 창업 지원', '해양플랜트 인력양성 사업', '한미 이공분야 학생 인력교류', '초기창업패키지 모집'):
+            self.assertFalse(hire.search(title), title)
 
 
 class Words(unittest.TestCase):

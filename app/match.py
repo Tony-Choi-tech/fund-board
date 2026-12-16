@@ -62,7 +62,7 @@ def found_words(item, company):
 
 def _never(item):
     title = item['title']
-    if not re.search(r'지원사업|(?:참여|참가)\s*기업', title):
+    if not re.search(r'지원사업|(?:참여|참가|채용)\s*기업', title):
         if '채용' in title:
             return '채용'
         if re.search(r'입찰|용역', title):

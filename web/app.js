@@ -11,7 +11,10 @@ const el = (tag, props = {}, ...kids) => {
 const KINDS = { invest: '투자사 모집', gov: '지원사업', event: '행사', news: '소식' };
 const PILLS = { all: '전체', match: '낱말 맞음', soon: '7일 안', invest: '모집', gov: '지원사업', event: '행사' };
 const WHO = { panda: '노랑이', axl: '초록이' };  // 표시를 함께 쓰는 화면에서 누가 남겼는지 가르는 캐릭터
-const TABS = { date: '마감 있음', quick: '빨리 신청', always: '언제나 신청', unknown: '마감 확인 필요', news: '소식', mine: '선택함', out: '제외함' };
+const TABS = { date: '마감 있음', quick: '빨리 신청', always: '언제나 신청', unknown: '마감 확인 필요', news: '소식', job: '고용', mine: '선택함', out: '제외함' };
+
+// 사람을 뽑거나 붙잡아 둘 때 받는 지원. 교육뿐인 '인력양성'과 창업 지원인 '중장년'은 넣지 않는다
+const HIRE = /고용|일자리|채용|인건비|인턴|일\s*경험|현장실습|신중년|(?:연구|대체|기능|외국|외국전문)인력|육아휴직|출산휴가|워라밸|일학습|뉴딜\s*아카데미|경력단절|경력보유|새일|병역|전문연구요원|산업기능요원|내일채움|이음공제|사회보험료/;
 
 let items = [];
 let status = { sources: [], links: [], companies: [] };
@@ -219,7 +222,7 @@ function drawPills() {
 }
 
 const mine = i => !!(i.star || i.applied || i.memo || i.my_due);
-const inTab = i => (tab === 'out' ? !!i.hidden : !i.hidden && (tab === 'mine' ? mine(i) : !i.ended && tabOf(i) === tab));
+const inTab = i => (tab === 'out' ? !!i.hidden : !i.hidden && (tab === 'mine' ? mine(i) : !i.ended && (tab === 'job' ? tabOf(i) !== 'news' && HIRE.test(i.title) : tabOf(i) === tab)));
 
 function chips(i) {
   const out = [];
@@ -297,7 +300,7 @@ function drawList() {
   tab = keep;
   const q = $('#q').value.trim().toLowerCase();
   const dueFirst = (a, b) => (a.due || '9').localeCompare(b.due || '9');
-  const order = tab === 'date' ? byDue : tab === 'mine' || (tab === 'out' && outByDue) ? dueFirst : tab === 'out' ? (a, b) => b.hidden - a.hidden || byNew(a, b) : byNew;
+  const order = tab === 'date' ? byDue : tab === 'mine' || (tab === 'out' && outByDue) ? dueFirst : tab === 'job' ? (a, b) => dueFirst(a, b) || byNew(a, b) : tab === 'out' ? (a, b) => b.hidden - a.hidden || byNew(a, b) : byNew;
   $('#list th').replaceChildren(tab === 'out' ? el('button', { type: 'button', className: 'sort', title: outByDue ? '제외한 순서로 보기' : '마감 순서로 보기', onclick: () => { outByDue = !outByDue; draw(); } }, outByDue ? '남은 날 ▲' : '남은 날 (제외한 순서)') : '남은 날');
   const found = items.filter(i => inTab(i) && fits(i) && `${i.title} ${i.org}`.toLowerCase().includes(q)).sort(order);
   const shown = found.filter(i => !foldWhy(i));

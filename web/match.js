@@ -21,7 +21,7 @@ export const foundWords = (item, company) => hits(company.words, item);
 
 function never(item) {
   const { title } = item, target = item.target || '';
-  if (!/지원사업|(?:참여|참가)\s*기업/.test(title)) {
+  if (!/지원사업|(?:참여|참가|채용)\s*기업/.test(title)) {
     if (title.includes('채용')) return '채용';
     if (/입찰|용역/.test(title)) return '입찰';
   }

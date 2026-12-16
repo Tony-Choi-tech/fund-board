@@ -316,10 +316,14 @@ document.fonts.ready.then(() => {  // 인형 등에 있는 붉은 하트. 글꼴
   heart.visible = true;
   heart.needsUpdate = true;
 });
-const patch = (to, y, z, turn = 0) => {
-  const m = new T.Mesh(new T.PlaneGeometry(0.56, 0.56), heart);
-  m.position.set(0, y, z);
-  m.rotation.y = turn;
+// 둥근 등(중심 높이 0.84, 반지름 0.66, 0.72, 0.58)을 따라 휘어야 크게 붙여도 가장자리가 뜨지 않는다
+const patch = (to, y, size) => {
+  const shape = new T.PlaneGeometry(size, size, 16, 16), at = shape.attributes.position;
+  for (let n = 0; n < at.count; n++) at.setZ(n, 0.02 + 0.58 * Math.sqrt(Math.max(0, 1 - (at.getX(n) / 0.66) ** 2 - ((y + at.getY(n) - 0.84) / 0.72) ** 2)));
+  shape.computeVertexNormals();
+  const m = new T.Mesh(shape, heart);
+  m.position.y = y;
+  m.rotation.y = Math.PI;
   to.add(m);
 };
 
@@ -336,7 +340,7 @@ const axl = (...colors) => character(joint => {
     const body = joint('body', 0, 0, 0);
     add(body, fine, fur, 0, 0.84, 0, 0.66, 0.72, 0.58);
     for (const x of [-0.36, 0, 0.36]) add(body, fine, fur, x, 0.3, 0, 0.22, 0.2, 0.3);  // 아랫단의 물결
-    patch(body, 0.62, -0.57, Math.PI);
+    patch(body, 0.92, 1.02);
     const head = joint('head', 0, 0.9, 0, body);
     for (const x of [-1, 1]) {
       add(head, fine, fur, x * 0.44, 0.52, 0, 0.15, 0.24, 0.1);
