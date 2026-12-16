@@ -205,6 +205,34 @@ async function collect() {
   return { started: true };
 }
 
+/** 지나간 수집 시각 가운데 가장 늦은 것. 그때부터 지금까지 모은 적이 있으면 0. 시각은 모두 한국 시각을 UTC처럼 적은 것이다. */
+function missed() {
+  const { times, last } = data.status, now = Date.now() + 9 * 36e5, today = new Date(now).toISOString().slice(0, 10);
+  if (!times || !last) return 0;
+  const at = t => Date.parse(`${today}T${t}Z`);
+  const slot = times.map(at).filter(t => t <= now).at(-1) ?? at(times.at(-1)) - 864e5;
+  return Date.parse(`${last}Z`) < slot - 600000 ? slot : 0;  // GitHub에는 10분 먼저 예약해 두었다
+}
+
+let tried = 0;
+/** GitHub의 예약 실행은 몇 시간씩 늦거나 빠진다. 정한 시각을 넘겼으면 열려 있는 화면이 대신 부탁한다. 시각마다 한 번뿐이다. */
+async function catchUp() {
+  const { run } = data.status, slot = missed();
+  if (!run || !slot || slot === tried || collecting()) return;
+  tried = slot;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${run.repo}/actions/workflows/publish.yml/runs?per_page=1`, {
+      cache: 'no-store', headers: { Authorization: `Bearer ${run.token}`, Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(5000) });
+    if (!r.ok) return;
+    const [newest] = (await r.json()).workflow_runs;
+    if (newest && Date.parse(newest.created_at) + 9 * 36e5 >= slot - 600000) {  // 동료의 화면이나 예약이 먼저 시작했다. 실패했어도 되풀이하지 않는다
+      if (newest.status !== 'completed') asked = { at: Date.now(), last: data.status.last };
+      return;
+    }
+    await collect();
+  } catch {}  // 스스로 하는 일이라 안 되면 조용히 둔다. 단추를 누르면 까닭이 나온다
+}
+
 let fresh = null;
 const sync = () => (fresh ??= load().then(pull).finally(() => { fresh = null; }));  // 목록과 상태를 함께 물어도 한 번만 읽는다
 
@@ -216,6 +244,7 @@ export async function ask(path, body) {
   if (what === '/api/mark') return mark(body);
   if (what === '/api/company') return save(body);
   if (what === '/api/company/delete') return drop(body);
+  await catchUp();
   return { ...data.status, run: !!data.status.run, marks: !!data.status.marks, together, companies: companies(), collecting: collecting(), untouched: !localStorage.getItem('companies'),
     choices: { region: Object.keys(data.rules.regions), trades: Object.keys(data.rules.trades), also: data.rules.also } };
 }

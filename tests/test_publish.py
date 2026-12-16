@@ -137,6 +137,45 @@ class Publish(unittest.TestCase):
         self.assertEqual(got['calls'], [call, call])  # 거절된 한 번과 받아들여진 한 번. 모으는 중에 또 눌러도 다시 부탁하지 않는다
         self.assertEqual((got['during'], got['after']), ([True, True], False))
 
+    @unittest.skipUnless(NODE, 'node가 있을 때만 돌린다')
+    def test_open_screen_catches_up_a_missed_time_once(self):
+        self.put(Item('kised', '가기관', '가 공고', 'https://a.kr/1', 'gov', 'always'))
+        made = publish.data(self.db)
+        made['status']['run'] = {'repo': 'me/board', 'token': 'github_pat_x'}
+        # (지금, 마지막 수집, GitHub의 최근 실행) -> 부탁한 횟수, 모으는 중으로 보이는지. 시각은 한국 시각
+        cases = [(['2026-12-16T12:05', '2026-12-16T05:26', ['2026-12-16T05:24', 'completed']], [1, True]),
+                 (['2026-12-16T12:05', '2026-12-16T11:52', ['2026-12-16T11:50', 'completed']], [0, False]),
+                 (['2026-12-16T11:55', '2026-12-16T10:25', ['2026-12-16T10:20', 'completed']], [0, False]),
+                 (['2026-12-16T12:05', '2026-12-16T05:26', ['2026-12-16T12:03', 'in_progress']], [0, True]),
+                 (['2026-12-16T12:05', '2026-12-16T05:26', ['2026-12-16T12:01', 'completed']], [0, False]),
+                 (['2026-12-16T07:00', '2026-12-15T18:03', ['2026-12-15T18:00', 'completed']], [1, True]),
+                 (['2026-12-16T07:00', '2026-12-15T20:53', ['2026-12-15T20:50', 'completed']], [0, False]),
+                 (['2026-12-16T12:05', '2026-12-16T05:26', None], [0, False])]
+        for given, want in cases:
+            got = node("""import { readFileSync } from 'node:fs';
+                const { data, key, given: [at, last, newest] } = JSON.parse(readFileSync(0, 'utf8')), box = { key };
+                const real = t => Date.parse(`${t}Z`) - 9 * 36e5;
+                Date.now = () => real(at);
+                data.status.last = last;
+                globalThis.localStorage = { getItem: k => box[k] ?? null, setItem: (k, v) => { box[k] = v; } };
+                const raw = Buffer.from(key, 'base64url'), iv = new Uint8Array(12);
+                let sent = 0;
+                globalThis.fetch = async (url, how) => {
+                  if (url.endsWith('/dispatches')) { sent++; return { ok: true, status: 204 }; }
+                  if (url.includes('/runs?')) {
+                    if (!newest) throw new Error('닿지 못함');
+                    return { ok: true, json: async () => ({ workflow_runs: [{ created_at: new Date(real(newest[0])).toISOString(), status: newest[1] }] }) };
+                  }
+                  const packed = await new Response(new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+                  const k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+                  return { ok: true, arrayBuffer: async () => new Uint8Array(Buffer.concat([iv, Buffer.from(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, packed))])).buffer };
+                };
+                const { ask } = await import('./local.js');
+                await ask('/api/status');
+                const seen = await ask('/api/status');  // 다시 물어도 한 번만 부탁한다
+                console.log(JSON.stringify([sent, seen.collecting]));""", {'data': made, 'key': KEY, 'given': given})
+            self.assertEqual(got, want, given)
+
     def test_marks_token_points_at_the_private_twin(self):
         token = 'github_pat_' + 'A1b2' * 10
         self.assertEqual(publish.marks_from({'GITHUB_REPOSITORY': 'me/board', 'MARK_TOKEN': token}), {'repo': 'me/board-marks', 'token': token})

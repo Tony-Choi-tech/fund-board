@@ -19,6 +19,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from .collect import collect, now
+from .server import TIMES
 from .match import ALSO, REGIONS, TRADES
 from .sources import LINKS, SOURCES
 from .store import items, open_db, source_status
@@ -44,6 +45,7 @@ def data(path):
         'items': out,
         'rules': {'regions': REGIONS, 'trades': TRADES, 'also': ALSO},
         'status': {
+            'times': TIMES,
             'last': max((r['last_ok'] for r in runs.values() if r['last_ok']), default=None),
             'version': hashlib.sha256(b''.join(f.read_bytes() for f in sorted(WEB.rglob('*.*')))).hexdigest()[:12],
             'sources': [{'id': s.id, 'name': s.name, 'home': s.home, **runs.get(s.id, {'ok': None, 'error': ''})} for s in PUBLIC],
