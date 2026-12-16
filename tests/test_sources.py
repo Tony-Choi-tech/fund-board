@@ -33,6 +33,8 @@ class Boards(unittest.TestCase):
             <td><a class="posting"><span>전시회 참가기업 모집</span></a></td><td>2026-12-03 ~ 2026-12-15</td></tr></table>''')
         self.assertEqual((i.title, i.url, i.due), ('전시회 참가기업 모집',
                          'https://www.sba.seoul.kr/Pages/BusinessApply/PostingDetail.aspx?p=0&mid=ab-1', '2026-12-15'))
+        with self.assertRaisesRegex(ValueError, '사이트 점검 중'):
+            parse('sba', '<pre>사이트 점검 중입니다.</pre>')
 
     def test_kised(self):
         i = self.one('kised', '''<ul><li><a href="https://www.k-startup.go.kr/x.do?schM=view&amp;pbancSn=9"><b class="ls_tit">창업 모집 공고</b></a>

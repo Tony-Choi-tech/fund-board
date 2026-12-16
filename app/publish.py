@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import sys
+import time
 from contextlib import closing
 from pathlib import Path
 
@@ -98,7 +99,9 @@ def main():
     lock(key)  # 열쇠가 없으면 모으기 전에 멈춘다
     run, marks = run_from(os.environ), marks_from(os.environ)
     path.parent.mkdir(parents=True, exist_ok=True)
-    collect(path, [s.id for s in PUBLIC])
+    if failed := collect(path, [s.id for s in PUBLIC])['failed']:  # GitHub 서버에서는 국내 사이트가 잠깐씩 막힌다. 그곳만 한 번 더 연다
+        time.sleep(30)
+        collect(path, failed)
     made = build(path, out, key, run, marks)
     print(f"공고 {len(made['items'])}건")
     for s in made['status']['sources']:

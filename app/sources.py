@@ -95,6 +95,8 @@ def sba(s, page, url, today):
         period = re.search(r'20\d\d-\d\d-\d\d\s*~\s*20\d\d-\d\d-\d\d', _text(tr))
         if a and link:
             out.append(_item(s, _text(a), urljoin(url, link[0]), period and period[0], today))
+    if not out and '점검 중' in page:
+        raise ValueError('사이트 점검 중. 끝나면 저절로 다시 모음')
     return out
 
 

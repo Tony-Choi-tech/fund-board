@@ -258,6 +258,17 @@ class Publish(unittest.TestCase):
         run.assert_not_called()
         self.assertFalse((self.dir / 'out').exists())
 
+    def test_failed_sources_are_tried_once_more(self):
+        self.put(Item('kised', '가기관', '가 공고', 'https://a.kr/1', 'gov', 'always'))
+        for failed, times in (['moel'], 2), ([], 1):
+            with mock.patch.dict(os.environ, {'WEB_KEY': KEY, 'RUN_TOKEN': '', 'MARK_TOKEN': ''}), mock.patch.object(publish.time, 'sleep'), \
+                    mock.patch.object(publish, 'collect', return_value={'new': 0, 'failed': failed}) as run, \
+                    mock.patch('builtins.print'), mock.patch('sys.argv', ['x', str(self.db), str(self.dir / 'out')]):
+                publish.main()
+            self.assertEqual(run.call_count, times)
+            if failed:
+                self.assertEqual(run.call_args.args[1], failed)
+
     def test_empty_result_is_not_published(self):
         with self.assertRaises(ValueError):
             publish.build(self.db, self.dir / 'out', KEY)

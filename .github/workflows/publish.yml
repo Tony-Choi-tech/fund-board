@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 25
     environment:
       name: github-pages
-      url: ${{ steps.up.outputs.page_url }}
+      url: ${{ steps.again.outputs.page_url || steps.up.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -46,4 +46,11 @@ jobs:
         with:
           path: site
       - id: up
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      # GitHub가 방금 올린 파일을 못 찾을 때가 있다. 모은 것을 버리지 않게 1분 뒤 한 번 더 올린다
+      - if: steps.up.outcome == 'failure'
+        run: sleep 60
+      - id: again
+        if: steps.up.outcome == 'failure'
         uses: actions/deploy-pages@v5
