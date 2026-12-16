@@ -2,7 +2,8 @@ import json
 import unittest
 from datetime import date
 
-from app.sources import SOURCES, read_page, sort_kind
+from app.dates import due_in
+from app.sources import SOURCES, labelled, read_page, sort_kind
 
 T = date(2026, 12, 11)
 BY_ID = {s.id: s for s in SOURCES}
@@ -37,6 +38,23 @@ class Boards(unittest.TestCase):
         i = self.one('kised', '''<ul><li><a href="https://www.k-startup.go.kr/x.do?schM=view&amp;pbancSn=9"><b class="ls_tit">창업 모집 공고</b></a>
             <dl><dt>기관명 :</dt><dd>창업진흥원</dd><dt>마감일자 :</dt><dd>2026-12-31 23:59:00</dd></dl></li></ul>''')
         self.assertEqual((i.url, i.due), ('https://www.k-startup.go.kr/x.do?schM=view&pbancSn=9', '2026-12-31T23:59'))
+
+    def test_moel(self):
+        row = """<tr><td aria-label="제목"><strong><a class="ellipsis" href="/news/notice/noticeView.do?bbs_seq={0}" title="{1}">[공고]
+            {1}</a></strong></td><td aria-label="담당부서">담당과</td><td aria-label="등록일">2026.12.04</td></tr>"""
+        page = lambda *titles: '<table>' + ''.join(row.format(n, t) for n, t in enumerate(titles)) + '</table>'
+        got = parse('moel', page('2027년 K-뉴딜아카데미 사업 참여기업(아카데미) 모집 공고', '2026년 고용창출장려금 및 고용안정장려금 사업 공고',
+                                 '2027년 청년 AI 첫 일자리 경력지원 사업 설명회 개최 안내', '2026년 청년일자리도약장려금 사업운영 지침 일부 개정 안내'))
+        self.assertEqual([(i.kind, i.due_type) for i in got], [('gov', 'unknown'), ('gov', 'unknown'), ('event', 'unknown'), ('news', 'none')])
+        self.assertEqual((got[0].title, got[0].url, got[0].posted), ('2027년 K-뉴딜아카데미 사업 참여기업(아카데미) 모집 공고',
+                         'https://www.moel.go.kr/news/notice/noticeView.do?bbs_seq=0', '2026-12-04'))
+        self.assertEqual(parse('moel', page('민간자격 등록폐지', '청년일자리도약장려금 사업 민간위탁 운영기관 모집 공고', '대학일자리플러스센터 등 사업 설명회 개최 안내',
+                                            '한국산업안전보건공단 임원 모집 공고', '지역산업맞춤형 일자리 지원사업 자치단체 공모')), [])
+        with self.assertRaises(ValueError):
+            parse('moel', '<html>점검 중</html>')
+        view = """<!-- 주석 --> <!DOCTYPE html><html><div class="board_view_wrap"><li><strong>등록일</strong> 2026-12-04</li><div class="b_content">
+            모집 공고<br/>ㅇ(접수기간) '26.12.4.~'27.1.8. 18시까지<br/>ㅇ(접수방법) 이메일</div></div></html>"""
+        self.assertEqual(due_in([labelled(view)], T)[:3], ('date', '2026-12-04', '2027-01-08T18:00'))
 
     def test_kisa(self):
         got = parse('kisa', '''<table><tr><td>공지</td><td class="sbj"><a href="/401/form?postSeq=3814&amp;page=1">수행기관 모집 공고(~'27. 1. 4.(월) 14시까지)</a></td>

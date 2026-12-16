@@ -145,11 +145,38 @@ def iris(s, page, url, today):
     return out
 
 
+# 고용노동부 공지는 대부분 인사, 입찰, 행정예고와 사업을 대신 맡을 기관을 찾는 글이다. 회사가 신청하거나 들으러 갈 글만 고른다
+_FOR_FIRMS = re.compile(r'(?:참여|참가)\s*기업|장려금|지원금|지원\s*사업|일\s*경험|인턴|설명회')
+_NOT_FIRMS = re.compile(r'위탁|(?:운영|지원|수행)\s*기관|운영지원센터|대학|자치단체|입찰|용역|행정예고|포상|결과|공모전|선정')
+
+
+def moel(s, page, url, today):
+    rows = BeautifulSoup(page, 'lxml').select('a[href*="noticeView.do?bbs_seq="][title]')
+    if not rows:
+        raise ValueError('공지 목록을 읽지 못함. 화면이 바뀐 것으로 보임')
+    out = []
+    for a in rows:
+        title = re.sub(r'^\[[^\]]*\]\s*', '', _text(a))  # 앞에 [공고], [기타] 같은 구분이 붙는다
+        if _FOR_FIRMS.search(title) and not _NOT_FIRMS.search(title):
+            kind = sort_kind(s.kind, title, 'unknown')[0]
+            item = Item(s.id, s.name, title, urljoin(url, a['href']), kind, 'none' if kind == 'news' else 'unknown',
+                        posted=_day(_text(a.find_parent('tr').select_one('[aria-label="등록일"]'))))
+            item.docs = [item.url]
+            out.append(item)
+    return out
+
+
 def labelled(page):
     """공고 화면이면 이름표가 붙은 칸만 한 줄씩 남긴다. 본문에는 다른 날짜가 섞여 있다. 화면이 아닌 글은 그대로 둔다."""
-    if not re.match(r'\s*<(?:!doctype|html)', page, re.I):
+    if not re.match(r'\s*(?:<!--.*?-->\s*)*<(?:!doctype|html)', page, re.I | re.S):
         return page
-    return '\n'.join(_text(li) for li in BeautifulSoup(page, 'lxml').select('li:has(> strong)'))
+    soup = BeautifulSoup(page, 'lxml')
+    body = soup.select_one('.board_view_wrap .b_content')  # 고용노동부는 접수 기간을 본문에 적는다
+    if body:
+        for br in body.select('br'):
+            br.replace_with('\n')
+        return body.get_text()
+    return '\n'.join(_text(li) for li in soup.select('li:has(> strong)'))
 
 
 def kvic(s, page, url, today):
@@ -376,6 +403,9 @@ SOURCES = [
     Source('iris', 'IRIS(정부 R&D)', 'https://www.iris.go.kr/contents/retrieveBsnsAncmBtinSituListView.do', 'gov', [
         f'https://www.iris.go.kr/contents/retrieveBsnsAncmBtinSituListView.do?ancmPrg={state}&pageIndex={page}'
         for state in ('ancmIng', 'ancmPre') for page in (1, 2, 3)], iris),
+    # 하루에 서너 건씩 올라와 다섯 쪽이면 한 달 치다. 회사가 볼 글이 하나도 없는 달이 있다. 제목, 날짜, 링크만 쓴다
+    Source('moel', '고용노동부', 'https://www.moel.go.kr/news/notice/noticeList.do', 'gov',
+           _pages(5, 'https://www.moel.go.kr/news/notice/noticeList.do?pageIndex={page}'), moel, may_be_empty=True),
     Source('kisa', '한국인터넷진흥원', 'https://www.kisa.or.kr/401', 'gov', _pages(2, 'https://www.kisa.or.kr/401?page={page}'), kisa),
     # 목록 화면은 빈 틀만 주고 글은 아래 주소에서 따로 가져온다
     Source('fintech', '한국핀테크지원센터', 'https://fintech.or.kr/web/board/boardContentsListPage.do?board_id=3', 'gov',
