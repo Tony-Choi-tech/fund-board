@@ -136,15 +136,16 @@ class Run(unittest.TestCase):
         box = io.BytesIO()
         with zipfile.ZipFile(box, 'w') as z:
             z.writestr('Contents/section0.xml', ''.join(f'<hp:p><hp:run><hp:t>{line}</hp:t></hp:run></hp:p>' for line in (BODY + '\n&lt;안내&gt; ' + '글 ' * 150).split('\n')))
-        files = {'https://f/1': box.getvalue(), 'https://f/2': b'\x89PNG\r\n\x1a\n\xff'}
-        chosen = [{**notice(n), 'source': 'bizinfo', 'region': '부산', 'due_text': '2026-12-18', 'summary': '소개 글'} for n in (1, 2, 3)]
+        files = {'https://f/1': box.getvalue(), 'https://f/2': b'\x89PNG\r\n\x1a\n\xff', 'https://f/4': b'\xd0\xcf\x11\xe0hwp'}
+        chosen = [{**notice(n), 'source': 'bizinfo', 'region': '부산', 'due_text': '2026-12-18', 'summary': '소개 글'} for n in (1, 2, 3, 4)]
         with mock.patch('app.summary.fetch_bytes', lambda url, limit: files[url]):
-            bodies, _ = summary.run(chosen, self.file, client(), AT, papers={'https://k/1': ['https://f/1'], 'https://k/2': ['https://f/2']})
+            bodies, _ = summary.run(chosen, self.file, client(), AT, papers={'https://k/1': ['https://f/1'], 'https://k/2': ['https://f/2'], 'https://k/4': ['https://f/4']})
         done = summary.load(self.file)['items']
         self.assertTrue(bodies['https://k/1'].startswith('지역 부산\n접수 기간 2026-12-18\n소개 글\n신청기간 2026.12.18(금) 18:00 까지\n'), bodies)
         self.assertIn('<안내>', bodies['https://k/1'])
         self.assertIn('line', done['https://k/1'])
-        self.assertEqual(done['https://k/2']['fails'], 1)  # 그림 파일
+        self.assertEqual((done['https://k/2']['fails'], done['https://k/2']['picture']), (1, True))  # 그림 파일
+        self.assertFalse(done['https://k/4']['picture'])  # 옛 한글 파일은 그림이 아니다
         self.assertNotIn('https://k/3', done)  # 목록을 못 받은 공고는 실패로 세지 않고 다음에 한다
 
     def test_saves_summary_and_spending(self):

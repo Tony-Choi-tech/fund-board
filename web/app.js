@@ -361,6 +361,8 @@ function fold(i, what, name, fill) {
   return box;
 }
 
+const PICTURE = '그림 공고라 요약하지 못함. 제목을 눌러 직접 확인할 것.';
+
 function briefCard(i) {
   const button = (name, run) => {
     const b = el('button', { type: 'button', className: 'btn line', onclick: () => {
@@ -375,7 +377,7 @@ function briefCard(i) {
   return el('article', {},
     el('p', { className: 'card-top' }, el('span', { className: `days ${tone(i)}` }, daysText(i)), el('span', {}, i.org), ...chips(i)),
     el('h2', {}, el('a', { href: i.url, target: '_blank', rel: 'noopener noreferrer' }, i.title)),
-    ...(i.brief ? briefOf(i) : [el('p', { className: 'line' }, `요약 없음, 원문 확인. 마감 ${dueText(i)}`)]),
+    ...(i.brief ? briefOf(i) : [el('p', { className: 'line' }, `${i.picture ? PICTURE : '요약 없음, 원문 확인.'} 마감 ${dueText(i)}`)]),
     el('footer', {}, i.brief ? bodyOf(i) : null, el('div', { className: 'row' }, button('관심', () => like(i, 1)), button('제외', () => exclude(i, 1)))));
 }
 
@@ -398,7 +400,8 @@ function drawBriefs() {
   $('#briefs').replaceChildren(...shown.map(briefCard));
   $('#brief .none').hidden = shown.length > 0;
   $('#brief .none').textContent = status.unread || (ready.length ? '여기에 해당하는 공고가 없음' : '정할 공고가 없음. 새 공고는 수집한 뒤 저절로 요약됨');
-  $('#brief .later').replaceChildren(...[['away', '지역 안 맞음', open.filter(i => i.away)], ['bare', '요약 없는 공고', open.filter(i => !i.brief)]]
+  $('#brief .later').replaceChildren(...[['away', '지역 안 맞음', open.filter(i => i.away)], ['picture', '그림 공고, 직접 확인', open.filter(i => i.picture)],
+    ['bare', '요약 없는 공고', open.filter(i => !i.brief && !i.picture)]]
     .filter(([, , list]) => list.length).map(([k, name, list]) => fold({ url: '' }, k, `${name} ${list.length}건`, box => box.append(...list.map(briefCard)))));
 }
 
@@ -443,7 +446,7 @@ function drawDetail() {
     ['출처', status.sources.find(s => s.id === i.source)?.name]];
   $('dl', d).replaceChildren(...facts.filter(f => f[1]).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
   $('.text', d).textContent = i.brief ? '' : i.summary || '';
-  $('.brief', d).replaceChildren(...(i.brief ? [el('p', { className: 'lead' }, 'AI 요약. 신청하기 전에 원문을 확인할 것'), ...briefOf(i)] : []));
+  $('.brief', d).replaceChildren(...(i.brief ? [el('p', { className: 'lead' }, 'AI 요약. 신청하기 전에 원문을 확인할 것'), ...briefOf(i)] : i.picture ? [el('p', { className: 'lead' }, '그림 공고라 요약하지 못함. 원문을 직접 확인할 것')] : []));
   $('.also', d).replaceChildren(...(i.also.length ? ['다른 곳에도 올라옴:', ...i.also.map(a => el('a', { href: a.url, target: '_blank', rel: 'noopener noreferrer' }, a.org))] : []));
   for (const b of $$('[data-mark]', d)) {
     b.setAttribute('aria-pressed', !!i[b.dataset.mark]);

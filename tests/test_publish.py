@@ -247,7 +247,7 @@ class Publish(unittest.TestCase):
         made['status']['marks'] = {'repo': 'me/board-marks', 'token': 'github_pat_x'}
         far = {'marks.json': {'marks': {}, 'kept': {}, 'companies': [{'id': 1, 'name': '가', 'region': '서울', 'founded': '', 'trades': [], 'words': '', 'avoid': '', 'also': []}]},
                'summaries.json': {'spent': {}, 'items': {'https://a.kr/1': {'line': '하나', 'area': {'only': ['부산']}}, 'https://a.kr/2': {'line': '둘', 'area': {'only': ['서울', '경기']}},
-                                                         'https://a.kr/3': {'fails': 1, 'error': '안 됨'}}},
+                                                         'https://a.kr/3': {'fails': 1, 'error': '그림 공고', 'picture': True}}},
                'bodies.json': {'https://a.kr/1': '본문 하나'}}
         got = node("""import { readFileSync } from 'node:fs';
             const { data, key, far } = JSON.parse(readFileSync(0, 'utf8')), box = { key }, out = {};
@@ -264,7 +264,7 @@ class Publish(unittest.TestCase):
               return { ok: true, status: 200, json: async () => how.headers.Accept.includes('raw') ? doc : { content: Buffer.from(JSON.stringify(doc)).toString('base64'), sha: '1' } };
             };
             const { ask } = await import('./local.js');
-            const see = async () => (await ask('/api/items?company=1')).items.map(i => [i.brief?.line ?? null, i.away]);
+            const see = async () => (await ask('/api/items?company=1')).items.map(i => [i.brief?.line ?? null, i.away, i.picture]);
             out.first = await see();
             const id = (await ask('/api/items?company=1')).items.map(i => i.id);
             out.body = [await ask('/api/body', { id: id[0] }), await ask('/api/body', { id: id[1] })];
@@ -274,11 +274,11 @@ class Publish(unittest.TestCase):
             delete far['summaries.json'];
             out.none = await see();
             console.log(JSON.stringify(out));""", {'data': made, 'key': KEY, 'far': far})
-        self.assertEqual(got['first'], [['하나', True], ['둘', False], [None, False]])
+        self.assertEqual(got['first'], [['하나', True, False], ['둘', False, False], [None, False, True]])
         self.assertEqual(got['body'], [{'text': '본문 하나'}, {'text': ''}])
         self.assertEqual(got['broken'], got['first'])
         self.assertIn('요약을 읽지 못함', got['why'])
-        self.assertEqual(got['none'], [[None, False]] * 3)
+        self.assertEqual(got['none'], [[None, False, False]] * 3)
 
     def test_private_sources_stay_on_this_pc(self):
         names = {s['id'] for s in publish.data(self.db)['status']['sources']}

@@ -29,7 +29,7 @@ MODEL = 'claude-opus-5-5'
 PRICE_IN, PRICE_OUT = 4 / 1e6, 20 / 1e6  # 토큰 하나 값(달러). 모델을 바꾸면 같이 바꾼다
 MAX_OUT = 8000
 MONTH_LIMIT = 30  # 달러. Tony 결정 2026-12-17
-TRIES = 3
+TRIES = 4
 ASK = '확인 필요'
 SEE = '원문 확인'
 NONE = '공고 본문에 없음'
@@ -83,6 +83,10 @@ SYSTEM = f"""너는 회사의 지원사업 담당자에게 공고를 정리해 �
   예: "창업 7년 미만 법인" / "서울 소재만" / "최대 1억원, 사무공간" / "보증금 120만원, 월 20만원"은 공고에 그 숫자가 그대로 있을 때만 쓴다"""
 
 
+class Picture(ValueError):
+    """글자가 없어 사람이 직접 봐야 하는 공고. 그림을 읽히지 않기로 함(Tony 결정 2026-12-17)."""
+
+
 # ── 본문 읽기 ───────────────────────────────────────────
 
 def kstartup_body(page):
@@ -104,8 +108,10 @@ def _sized(text):
 
 
 def paper_text(url):
-    """공고문 파일의 글. 그림이나 스캔한 파일, 옛 한글 파일(hwp)은 읽지 않는다."""
+    """공고문 파일의 글. 그림이나 스캔한 파일은 빈 글이고, 옛 한글 파일(hwp)은 읽지 않는다."""
     body = fetch_bytes(url, 30_000_000)
+    if body.startswith((b'\x89PNG', b'\xff\xd8\xff', b'GIF8', b'BM')):
+        return ''
     try:
         if body[:5] == b'%PDF-':
             return '\n'.join(p.extract_text() for p in PdfReader(io.BytesIO(body)).pages)
@@ -141,7 +147,9 @@ def paper_body(i, files, open_paper):
         if text and len(text) + len(more) > LONGEST - 5000:
             break
         text += more + '\n'
-    _sized(text)  # 글자가 없는 파일은 아래 소개 글만으로 요약하지 않는다
+    if len(text) <= 300:  # 글자가 없는 파일은 아래 소개 글만으로 요약하지 않는다
+        raise Picture('그림 공고')
+    _sized(text)
     return '\n'.join(filter(None, (i['region'] and f"지역 {i['region']}", i['due_text'] and f"접수 기간 {i['due_text']}", i['summary'], text)))
 
 
@@ -283,7 +291,7 @@ def run(chosen, file, client, at, read=fetch, papers=None, open_paper=paper_text
                 return bodies, f'잇달아 세 번 끊김: {e}'
             entry.update(error=str(e)[:200])
         except ValueError as e:
-            entry.update(fails=entry['fails'] + 1, error=str(e)[:200])
+            entry.update(fails=entry['fails'] + 1, error=str(e)[:200], picture=isinstance(e, Picture))
         doc['items'][i['url']] = entry
         keep(file, doc)
     return bodies, ''

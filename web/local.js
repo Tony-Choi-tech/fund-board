@@ -68,6 +68,7 @@ function board(wanted) {
     i.words = foundWords(i, company);
     i.fold = foldReason(i, company, today, data.rules) || (i.old ? '올린 지 60일 지남' : '');
     i.brief = urls(i).map(url => notes[url]).find(n => n?.line);
+    i.picture = !i.brief && urls(i).some(url => notes[url]?.picture);
     i.away = !!company.region && !!i.brief?.area.only?.length && !i.brief.area.only.includes(company.region);  // 본문에 다른 지역 회사만 된다고 적힌 공고
     return i;
   }).filter(i => i.star || i.applied || i.memo || i.my_due || (i.id > 0 && !i.ended));
