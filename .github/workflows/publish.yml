@@ -79,5 +79,6 @@ jobs:
       - run: python -m app.auto data/web.sqlite3
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
           MARK_TOKEN: ${{ secrets.MARK_TOKEN }}
           PYTHONUTF8: '1'

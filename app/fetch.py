@@ -22,7 +22,7 @@ _locks = defaultdict(threading.Lock)
 _last = defaultdict(float)
 
 
-def fetch(url):
+def fetch_bytes(url, limit=LIMIT):
     host = urlsplit(url).netloc
     with _locks[host]:
         for wait in (15, 40):  # 끊기면 더 오래 기다리며 한 번만 다시 연다. GitHub 서버에서는 공공 API가 가끔 끊긴다
@@ -30,7 +30,7 @@ def fetch(url):
             try:
                 request = urllib.request.Request(url, headers={'User-Agent': AGENT})
                 with urllib.request.urlopen(request, timeout=wait, context=_tls) as r:
-                    body = r.read(LIMIT + 1)
+                    body = r.read(limit + 1)
                 break
             except urllib.error.HTTPError:  # 사이트가 대답한 거절은 다시 물어도 같다
                 raise
@@ -39,8 +39,13 @@ def fetch(url):
                     raise
             finally:
                 _last[host] = time.monotonic()
-    if len(body) > LIMIT:
-        raise ValueError('화면이 5MB보다 큼')
+    if len(body) > limit:
+        raise ValueError(f'{limit // 1_000_000}MB보다 큼')
+    return body
+
+
+def fetch(url):
+    body = fetch_bytes(url)
     for charset in ('utf-8-sig', 'cp949'):
         try:
             return body.decode(charset)

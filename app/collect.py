@@ -23,7 +23,7 @@ def collecting():
     return _busy.locked()
 
 
-def _read(source, key, today, seen):
+def read_list(source, key, today):
     """(읽은 글, 도중에 난 오류). 뒤쪽에서 실패해도 앞에서 읽은 글은 살린다."""
     if source.needs_key and not key:
         raise ValueError(NEEDS_KEY)
@@ -43,7 +43,11 @@ def _read(source, key, today, seen):
         found += got
         if not got and source.needs_key:  # API는 빈 쪽 뒤에 더 없으니 호출을 아낀다
             break
-    found = [i for i in found if i.url.startswith(('https://', 'http://')) and i.title]
+    return [i for i in found if i.url.startswith(('https://', 'http://')) and i.title], error
+
+
+def _read(source, key, today, seen):
+    found, error = read_list(source, key, today)
     _read_docs(found, seen, today)
     return found, error
 

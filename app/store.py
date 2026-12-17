@@ -45,6 +45,7 @@ class Item:
     target: str = ''
     summary: str = ''
     docs = ()       # 공고문 주소. 마감일을 읽을 때만 쓰고 저장하지 않는다
+    paper = ()      # 요약할 때만 여는 공고문 파일 주소. 저장하지 않는다
 
 
 def open_db(path):

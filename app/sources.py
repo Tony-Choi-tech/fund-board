@@ -338,9 +338,13 @@ def _where(title, tags):
 def bizinfo(s, page, url, today):
     # 담당 기관 칸에 이름 대신 '직접수행'이나 '기초자치단체'라고만 적힌 글이 많다
     org = lambda x: next((x[k] for k in ('excInsttNm', 'jrsdInsttNm') if x.get(k) and x[k] not in ('직접수행', '기초자치단체')), s.name)
-    return _each(page, lambda x: _item(s, _plain(x['pblancNm']), _link(x['pblancUrl']), _dashes(x.get('reqstBeginEndDe')), today,
-                  org=org(x), region=_where(_plain(x['pblancNm']), x.get('hashtags')), posted=_day(_dashes(x.get('creatPnttm'))),
-                  target=_plain(x.get('trgetNm')), summary=_plain(x.get('bsnsSumryCn'))))
+    def one(x):
+        item = _item(s, _plain(x['pblancNm']), _link(x['pblancUrl']), _dashes(x.get('reqstBeginEndDe')), today,
+                     org=org(x), region=_where(_plain(x['pblancNm']), x.get('hashtags')), posted=_day(_dashes(x.get('creatPnttm'))),
+                     target=_plain(x.get('trgetNm')), summary=_plain(x.get('bsnsSumryCn')))
+        item.paper = [_link(unescape(u)) for u in (x.get('printFlpthNm') or '').split('@') if u]
+        return item
+    return _each(page, one)
 
 
 def msit(s, page, url, today):

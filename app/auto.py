@@ -18,7 +18,7 @@ import anthropic
 from .collect import now
 from .fetch import api_key, fetch
 from .publish import marks_from
-from .summary import choose, keep, load, run
+from .summary import choose, keep, load, papers_of, run
 
 API = 'https://api.github.com'
 MOST = 40  # 한 번에 요약할 건수. 남은 것은 다음 수집 때 한다
@@ -89,10 +89,10 @@ def work(path, store, client, at, read=fetch):
         tidy(doc, bodies, marks, at)
         keep(file, doc)
         chosen = choose(path, doc['items'], at, [{**EMPTY, **c} for c in shared['companies']], hidden)
-        made, stopped = 0, ''
+        made, stopped, papers = 0, '', papers_of(chosen[:MOST], at)
         for n in range(0, min(MOST, len(chosen)), STEP):
             some = chosen[n:min(n + STEP, MOST)]
-            got, stopped = run(some, file, client, at, read)
+            got, stopped = run(some, file, client, at, read, papers)
             doc = load(file)
             done = [i['url'] for i in some if i['url'] in got and 'line' in doc['items'].get(i['url'], {})]
             made += len(done)

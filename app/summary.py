@@ -3,21 +3,25 @@
 이 PC에서 시험하는 법: python -m app.summary 10   (마감이 가까운 공고 10건)
 .env에 ANTHROPIC_API_KEY가 없으면 본문이 읽히는지만 보고 끝난다.
 """
+import io
 import json
 import os
 import re
 import sys
+import zipfile
 from contextlib import closing
 from datetime import date
-from html import escape
+from html import escape, unescape
 from pathlib import Path
 
 import anthropic
 from bs4 import BeautifulSoup
+from pypdf import PdfReader
 
-from .collect import now
-from .fetch import api_key, fetch
+from .collect import now, read_list
+from .fetch import api_key, fetch, fetch_bytes
 from .match import REGIONS, fold_reason
+from .sources import SOURCES
 from .store import companies, items, open_db
 
 ROOT = Path(__file__).parent.parent
@@ -90,12 +94,60 @@ def kstartup_body(page):
         raise ValueError('이용 조건이 제1유형이 아님')
     mark.extract()
     text = '\n'.join(filter(None, (re.sub(r'\s+', ' ', t).strip() for t in body.get_text('\n').split('\n'))))
-    if not 300 < len(text) < 60_000:
+    return _sized(text)
+
+
+def _sized(text):
+    if not 300 < len(text) < LONGEST:
         raise ValueError(f'본문 길이가 이상함({len(text)}자)')
     return text
 
 
-BODIES = {'kstartup': kstartup_body}  # 요약을 켠 출처
+def paper_text(url):
+    """공고문 파일의 글. 그림이나 스캔한 파일, 옛 한글 파일(hwp)은 읽지 않는다."""
+    body = fetch_bytes(url, 30_000_000)
+    try:
+        if body[:5] == b'%PDF-':
+            return '\n'.join(p.extract_text() for p in PdfReader(io.BytesIO(body)).pages)
+        if body[:2] == b'PK':
+            with zipfile.ZipFile(io.BytesIO(body)) as z:
+                parts = sorted((n for n in z.namelist() if re.fullmatch(r'Contents/section\d+\.xml', n)), key=lambda n: int(re.search(r'\d+', n)[0]))
+                lines = [line for n in parts for line in z.read(n).decode('utf-8').split('</hp:p>')]
+            return '\n'.join(unescape(re.sub(r'<[^>]+>', '', ''.join(re.findall(r'<hp:t(?:\s[^>]*)?>(.*?)</hp:t>', line, re.S)))) for line in lines)
+        return body.decode('utf-8-sig')
+    except Exception as e:  # 깨진 파일은 종류마다 다른 오류를 낸다
+        raise ValueError(f'공고문 파일을 읽지 못함({type(e).__name__})')
+
+
+def papers_of(chosen, at):
+    """공고 주소별 공고문 파일 주소. 파일 주소는 저장해 두지 않으므로 목록을 다시 받아 찾는다."""
+    out, wanted = {}, {i['source'] for i in chosen} & PAPERS
+    for s in SOURCES:
+        if s.id in wanted:
+            try:
+                found, _ = read_list(s, api_key(s.needs_key), date.fromisoformat(at[:10]))
+            except Exception:  # 목록을 못 받으면 이번에는 건너뛰고 다음 수집 때 한다. 오류 글에는 인증키가 들어 있을 수 있어 남기지 않는다
+                continue
+            out.update({i.url: list(i.paper or i.docs) for i in found})
+    return out
+
+
+def paper_body(i, files, open_paper):
+    if not files:
+        raise ValueError('공고문 파일이 없음')
+    text = ''
+    for url in files:  # 첫 파일이 공고문이고 뒤는 안내서와 서식이다. 너무 길어지면 앞의 것만 쓴다
+        more = '\n'.join(filter(None, (re.sub(r'\s+', ' ', t).strip() for t in open_paper(url).split('\n'))))
+        if text and len(text) + len(more) > LONGEST - 5000:
+            break
+        text += more + '\n'
+    _sized(text)  # 글자가 없는 파일은 아래 소개 글만으로 요약하지 않는다
+    return '\n'.join(filter(None, (i['region'] and f"지역 {i['region']}", i['due_text'] and f"접수 기간 {i['due_text']}", i['summary'], text)))
+
+
+LONGEST = 60_000
+PAPERS = {'bizinfo', 'msit'}  # 공고문 파일을 읽는 출처. Tony 결정 2026-12-17
+BODIES = {'kstartup'} | PAPERS  # 요약을 켠 출처
 
 
 # ── 답 검사 ─────────────────────────────────────────────
@@ -109,7 +161,8 @@ def _numbers(text):
 
 
 def _named(text, flat):
-    """'2인실', '4차산업'처럼 본문에 있는 이름에 든 숫자를 뺀 글. 돈, 기간, 개수는 빼지 않는다."""
+    """'2인실', '4차산업', '트랙1'처럼 본문에 있는 이름에 든 숫자를 뺀 글. 돈, 기간, 개수는 빼지 않는다."""
+    text = re.sub(r'[가-힣]{2}\d{1,2}(?![\d,.%~만천백억원년월일개시분주명석인건회세점배])', lambda m: '' if re.search(rf'{m[0]}(?!\d)', flat) else m[0], text)
     return re.sub(r'(?<![\d,.])(\d+(?![만천백억원년월일개시분주명석])[가-힣]{2})',
                   lambda m: '' if re.search(rf'(?<![\d,.]){m[1]}', flat) else m[0], text.replace('1:1', ''))
 
@@ -118,7 +171,7 @@ def proven(fact, body):
     """근거 문장이 모두 본문에 있고, 요약에 쓴 숫자가 모두 그 근거에 있는지."""
     quotes, flat = fact['quotes'], _squeeze(body)
     # '지역' 칸의 값은 '전국'처럼 두 글자뿐이라 칸 이름과 붙여서 찾는다
-    return any(len(_squeeze(q)) >= 4 or _squeeze(q) and '지역' + _squeeze(q) in flat for q in quotes) and all(_squeeze(q) and _squeeze(q) in flat for q in quotes) and _numbers(_named(fact['text'], flat)) <= _numbers(' '.join(quotes))
+    return any(len(_squeeze(q)) >= 4 or _squeeze(q) and '지역' + _squeeze(q) in flat for q in quotes) and all(_squeeze(q) and _squeeze(q) in flat for q in quotes) and _numbers(_named(fact['text'], flat)) <= _numbers(re.sub(r"[’‘'`](\d\d)(?!\d)", r'\1 20\1', ' '.join(quotes)))  # ’27은 2027년이다
 
 
 def check(answer, body, due):
@@ -200,15 +253,17 @@ def keep(file, doc):
     os.replace(new, file)
 
 
-def run(chosen, file, client, at, read=fetch):
+def run(chosen, file, client, at, read=fetch, papers=None, open_paper=paper_text):
     """한 건 끝날 때마다 저장한다. 도중에 멈춰도 쓴 돈과 요약이 남는다. (주소별로 읽은 본문, 멈춘 까닭)을 돌려준다."""
     doc, month, bodies, lost = load(file), at[:7], {}, 0
     for i in chosen:
+        if i['source'] in PAPERS and i['url'] not in (papers or {}):
+            continue
         was = doc['items'].get(i['url'], {})
         same = (was.get('title'), was.get('due')) == (i['title'], i['due'])
         entry = {'title': i['title'], 'org': i['org'], 'due': i['due'], 'at': at, 'fails': was.get('fails', 0) if same else 0}
         try:
-            body = bodies[i['url']] = BODIES[i['source']](read(i['url']))
+            body = bodies[i['url']] = paper_body(i, papers[i['url']], open_paper) if i['source'] in PAPERS else kstartup_body(read(i['url']))
             if not client:
                 continue
             if doc['spent'].get(month, 0) + worst(body) > MONTH_LIMIT:
@@ -284,7 +339,7 @@ def main():
     key, at = api_key('ANTHROPIC_API_KEY'), now()
     chosen = choose(ROOT / 'data' / 'board.sqlite3', load(file)['items'], at)
     print(f'요약할 공고 {len(chosen)}건 가운데 {min(many, len(chosen))}건')
-    bodies, stopped = run(chosen[:many], file, anthropic.Anthropic(api_key=key) if key else None, at)
+    bodies, stopped = run(chosen[:many], file, anthropic.Anthropic(api_key=key) if key else None, at, papers=papers_of(chosen[:many], at))
     doc = load(file)
     if stopped:
         print(stopped)
