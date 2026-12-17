@@ -12,10 +12,10 @@ permissions:
   contents: read
   pages: write
   id-token: write
-concurrency:
-  group: publish
 jobs:
   publish:
+    concurrency:
+      group: publish
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment:
@@ -54,3 +54,30 @@ jobs:
       - id: again
         if: steps.up.outcome == 'failure'
         uses: actions/deploy-pages@v5
+  # 올리기가 끝난 뒤 새 공고를 AI로 요약한다. 안 되어도 위에서 올린 화면은 그대로다
+  summary:
+    needs: publish
+    concurrency:
+      group: summary
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - run: pip install -r requirements.txt
+      - uses: actions/cache/restore@v6
+        with:
+          path: data/web.sqlite3
+          key: board-${{ github.run_id }}
+          fail-on-cache-miss: true
+      - run: python -m app.auto data/web.sqlite3
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MARK_TOKEN: ${{ secrets.MARK_TOKEN }}
+          PYTHONUTF8: '1'

@@ -62,7 +62,7 @@ def read_text(path):
 
 def api_key(name):
     """.env에 적은 인증키. 주소에 넣을 수 있게 바꿔 돌려준다. 없으면 빈 글자."""
-    key = os.environ.get(name, '')
+    key = os.environ.get(name, '').strip()  # 붙여 넣을 때 줄바꿈이 딸려 오기도 한다
     env = Path(__file__).parent.parent / '.env'
     if not key and env.exists():
         found = re.search(rf'^[ \t]*{name}[ \t]*=[ \t]*(\S.*?)[ \t\r]*$', read_text(env), re.M)
