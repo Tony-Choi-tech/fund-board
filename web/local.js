@@ -67,6 +67,8 @@ function board(wanted) {
     i.new = i.fresh && i.first_seen.slice(0, 10) === today;
     i.words = foundWords(i, company);
     i.fold = foldReason(i, company, today, data.rules) || (i.old ? '올린 지 60일 지남' : '');
+    i.brief = urls(i).map(url => notes[url]).find(n => n?.line);
+    i.away = !!company.region && !!i.brief?.area.only?.length && !i.brief.area.only.includes(company.region);  // 본문에 다른 지역 회사만 된다고 적힌 공고
     return i;
   }).filter(i => i.star || i.applied || i.memo || i.my_due || (i.id > 0 && !i.ended));
   return { now, company: company.id, items: shown };
@@ -89,6 +91,28 @@ const b64 = s => btoa(Array.from(new TextEncoder().encode(s), b => String.fromCh
 const text = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
 let together = '';  // 빈 글이면 함께 쓰지 않는 화면, 'on'이면 켜짐, 그 밖은 못 쓰는 까닭
 let queue = Promise.resolve();  // 저장은 한 번에 하나씩 한다
+
+// ── AI 요약 ────────────────────────────────────────────
+// GitHub에서 도는 app/auto.py가 같은 비공개 저장소에 둔다. 여기서는 읽기만 한다
+let notes = {};
+let unread = '';  // 요약을 읽지 못한 까닭
+async function far(name) {
+  const m = data.status.marks;
+  const r = await fetch(`https://api.github.com/repos/${m.repo}/contents/${name}`, {  // raw라야 1MB가 넘어도 읽힌다. no-cache는 바뀌었을 때만 새로 받는다
+    cache: 'no-cache', headers: { Authorization: `Bearer ${m.token}`, Accept: 'application/vnd.github.raw+json' } });
+  if (r.status === 404) return {};  // 아직 요약한 적이 없다
+  if (!r.ok) throw new Error(`GitHub가 ${r.status} 오류를 돌려줌`);
+  return r.json();
+}
+async function pullNotes() {
+  if (!data.status.marks) return;
+  try {
+    notes = (await far('summaries.json')).items || {};
+    unread = '';
+  } catch {
+    unread = '요약을 읽지 못함. 잠시 뒤 다시 열어 볼 것';
+  }
+}
 
 async function remote(m, body) {
   const r = await fetch(`https://api.github.com/repos/${m.repo}/contents/marks.json`, {
@@ -234,7 +258,7 @@ async function catchUp() {
 }
 
 let fresh = null;
-const sync = () => (fresh ??= load().then(pull).finally(() => { fresh = null; }));  // 목록과 상태를 함께 물어도 한 번만 읽는다
+const sync = () => (fresh ??= load().then(() => Promise.all([pull(), pullNotes()])).finally(() => { fresh = null; }));  // 목록과 상태를 함께 물어도 한 번만 읽는다
 
 export async function ask(path, body) {
   const [what, query] = path.split('?');
@@ -242,9 +266,13 @@ export async function ask(path, body) {
   if (what === '/api/collect') return collect();
   if (what === '/api/items') return board(Number(new URLSearchParams(query).get('company')));
   if (what === '/api/mark') return mark(body);
+  if (what === '/api/body') {
+    const all = await far('bodies.json'), item = shown.find(i => i.id === body.id);
+    return { text: item && urls(item).map(url => all[url]).find(Boolean) || '' };
+  }
   if (what === '/api/company') return save(body);
   if (what === '/api/company/delete') return drop(body);
   await catchUp();
-  return { ...data.status, run: !!data.status.run, marks: !!data.status.marks, together, companies: companies(), collecting: collecting(), untouched: !localStorage.getItem('companies'),
+  return { ...data.status, run: !!data.status.run, marks: !!data.status.marks, together, unread, companies: companies(), collecting: collecting(), untouched: !localStorage.getItem('companies'),
     choices: { region: Object.keys(data.rules.regions), trades: Object.keys(data.rules.trades), also: data.rules.also } };
 }

@@ -260,14 +260,15 @@ function row(i) {
 }
 
 let undoTimer;
+function say(text, button) {
+  $('#undo').replaceChildren(el('span', {}, text), ...(button ? [button] : []));
+  $('#undo').showPopover();
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => $('#undo').hidePopover(), 8000);
+}
+
 async function exclude(i, on, from) {
   const at = $$('#rows tr').indexOf(from);
-  const say = (text, button) => {
-    $('#undo').replaceChildren(el('span', {}, text), ...(button ? [button] : []));
-    $('#undo').showPopover();
-    clearTimeout(undoTimer);
-    undoTimer = setTimeout(() => $('#undo').hidePopover(), 8000);
-  };
   const who = company;
   on = on ? Date.now() : 0;  // 제외한 때를 값으로 남겨 제외함에서 그 순서로 보여 준다
   i = items.find(x => x.id === i.id) || i;  // 되돌리기를 누르기 전에 목록을 새로 읽었을 수 있다
@@ -313,6 +314,94 @@ function drawList() {
   $('#folded').setAttribute('aria-expanded', showFolded);
 }
 
+// ── AI 요약 ──────────────────────────────────────────
+const BRIEF = { who: '신청자격', area: '지역조건', gives: '받는 것', pays: '회사부담(비용)' };
+const LONG = { ...BRIEF, until: '마감일', team: '신청 방식', caution: '주의할 점' };
+const PICKS = { all: ['전체', () => true], soon: ['7일 안', isSoon], free: ['부담 없음', i => i.brief.pays.kind === '없음'], alone: ['혼자 가능', i => i.brief.team.kind === '혼자 가능'] };
+let pick = 'all';
+const opened = new Set();  // 펼쳐 둔 칸. 2분마다 다시 그려도 닫히지 않게 기억한다
+const bodies = new Map();  // 받아 둔 공고 본문
+
+const fact = (name, text, quotes = []) => [el('dt', {}, name), el('dd', {}, text, ...quotes.map(q => el('q', {}, q)))];
+const briefDue = i => {
+  const n = i.brief, exact = i.due_type === 'date' && !i.due.includes('T') && n.due === i.due && n.due_time;
+  return dueText(exact ? { ...i, due: `${i.due}T${n.due_time.padStart(5, '0')}` } : i) + (n.due_differs && n.due === i.due ? ' (공고 본문과 다름, 원문 확인)' : '');
+};
+
+/** 짧은 브리핑과 펼쳐 보는 긴 설명. 요약 화면과 자세히 창이 함께 쓴다. */
+function briefOf(i) {
+  const n = i.brief;
+  return [el('p', { className: 'line' }, n.line),
+    el('dl', {}, ...Object.entries(BRIEF).flatMap(([k, name]) => fact(name, n.short[k])), ...fact('마감일', briefDue(i))),
+    fold(i, 'more', '자세히 보기', box => box.append(el('dl', {},
+      ...Object.entries(LONG).flatMap(([k, name]) => fact(name, [n[k].kind, n[k].text].filter(Boolean).join(', '), n[k].quotes)),
+      ...n.watch.flatMap(w => fact('놓치기 쉬운 것', w.text, w.quotes)),
+      ...fact('제출 서류', n.papers.join(', ') || '공고 본문에 없음'), ...fact('신청 방법', n.how), ...fact('문의처', n.contact))))];
+}
+
+const bodyOf = i => fold(i, 'body', '공고 본문 보기', async box => {
+  const p = box.appendChild(el('p', { className: 'body' }, bodies.get(i.url) ?? '불러오는 중'));
+  if (bodies.has(i.url)) return;
+  try {
+    const { text } = await ask('/api/body', { id: i.id });
+    if (text) bodies.set(i.url, text);
+    p.textContent = text || '저장된 본문이 없음. 제목을 눌러 원문을 볼 것';
+  } catch (e) {
+    p.textContent = `본문을 읽지 못함: ${e.message}`;
+  }
+});
+
+function fold(i, what, name, fill) {
+  const key = `${what} ${i.url}`, box = el('details', { className: what }, el('summary', {}, name));
+  box.ontoggle = () => {
+    box.open ? opened.add(key) : opened.delete(key);
+    if (box.open && box.children.length === 1) fill(box);
+  };
+  if (opened.has(key)) { box.open = true; fill(box); }  // 다시 그릴 때 높이가 흔들리지 않게 바로 채운다
+  return box;
+}
+
+function briefCard(i) {
+  const button = (name, run) => {
+    const b = el('button', { type: 'button', className: 'btn line', onclick: () => {
+      const at = $$('#brief article').indexOf(b.closest('article'));
+      run();
+      const left = $$('#brief article');
+      left[Math.min(at, left.length - 1)]?.querySelector('button')?.focus({ preventScroll: true });
+    } }, name);
+    b.setAttribute('aria-label', `${i.title} ${name}`);
+    return b;
+  };
+  return el('article', {},
+    el('p', { className: 'card-top' }, el('span', { className: `days ${tone(i)}` }, daysText(i)), el('span', {}, i.org), ...chips(i)),
+    el('h2', {}, el('a', { href: i.url, target: '_blank', rel: 'noopener noreferrer' }, i.title)),
+    ...(i.brief ? briefOf(i) : [el('p', { className: 'line' }, `요약 없음, 원문 확인. 마감 ${dueText(i)}`)]),
+    el('footer', {}, i.brief ? bodyOf(i) : null, el('div', { className: 'row' }, button('관심', () => like(i, 1)), button('제외', () => exclude(i, 1)))));
+}
+
+async function like(i, on) {
+  say(`${on ? '선택함으로 옮김' : '되돌림'}: ${i.title}`, el('button', { type: 'button', onclick: () => like(i, on ? 0 : 1) }, on ? '되돌리기' : '다시 관심'));
+  await saveMark(i.id, { star: on }).catch(e => say(`저장하지 못함: ${e.message}`));
+}
+
+/** 아직 정하지 않은 공고만 마감이 가까운 순서로 보여 준다. 지역이 안 맞는 것과 요약이 없는 것은 맨 아래에 한 줄로 접는다. */
+function drawBriefs() {
+  if (document.body.dataset.view !== 'brief') return;
+  const open = items.filter(i => i.due_type === 'date' && !i.ended && listed(i) && !mine(i)).sort(byDue);
+  const ready = open.filter(i => i.brief && !i.away), shown = ready.filter(PICKS[pick][1]);
+  $('#brief-count').textContent = `정할 공고 ${ready.length}건`;
+  $('#brief .pills').replaceChildren(...Object.entries(PICKS).map(([k, [name, test]]) => {
+    const b = el('button', { type: 'button', onclick: () => { pick = k; drawBriefs(); } }, `${name} ${ready.filter(test).length}`);
+    b.setAttribute('aria-pressed', pick === k);
+    return b;
+  }));
+  $('#briefs').replaceChildren(...shown.map(briefCard));
+  $('#brief .none').hidden = shown.length > 0;
+  $('#brief .none').textContent = status.unread || (ready.length ? '여기에 해당하는 공고가 없음' : '정할 공고가 없음. 새 공고는 수집한 뒤 저절로 요약됨');
+  $('#brief .later').replaceChildren(...[['away', '지역 안 맞음', open.filter(i => i.away)], ['bare', '요약 없는 공고', open.filter(i => !i.brief)]]
+    .filter(([, , list]) => list.length).map(([k, name, list]) => fold({ url: '' }, k, `${name} ${list.length}건`, box => box.append(...list.map(briefCard)))));
+}
+
 function drawSources() {
   $('#source-rows').replaceChildren(...status.sources.map(s => el('tr', {},
     el('td', {}, el('a', { href: s.home, target: '_blank', rel: 'noopener noreferrer' }, s.name)),
@@ -353,7 +442,8 @@ function drawDetail() {
     ['접수 시작', i.start && dateText(i.start)], ['종류', KINDS[i.kind]], ['대상', i.target], ['지역', i.region], ['게시일', i.posted && dateText(i.posted)],
     ['출처', status.sources.find(s => s.id === i.source)?.name]];
   $('dl', d).replaceChildren(...facts.filter(f => f[1]).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
-  $('.text', d).textContent = i.summary || '';
+  $('.text', d).textContent = i.brief ? '' : i.summary || '';
+  $('.brief', d).replaceChildren(...(i.brief ? [el('p', { className: 'lead' }, 'AI 요약. 신청하기 전에 원문을 확인할 것'), ...briefOf(i)] : []));
   $('.also', d).replaceChildren(...(i.also.length ? ['다른 곳에도 올라옴:', ...i.also.map(a => el('a', { href: a.url, target: '_blank', rel: 'noopener noreferrer' }, a.org))] : []));
   for (const b of $$('[data-mark]', d)) {
     b.setAttribute('aria-pressed', !!i[b.dataset.mark]);
@@ -369,6 +459,7 @@ function draw() {
   drawList();
   drawSources();
   if (!shared && !web) drawShare();
+  drawBriefs();
   if ($('#detail').open) drawDetail();
   listeners.forEach(f => f());
 }
@@ -478,9 +569,10 @@ $('#company .drop').onclick = e => {
 };
 
 function route() {
-  const view = { '#list': 'list', '#sources': 'sources', ...(shared || web ? {} : { '#share': 'share' }) }[location.hash] || 'hike';
+  const view = { '#list': 'list', '#sources': 'sources', ...(web ? { '#brief': 'brief' } : shared ? {} : { '#share': 'share' }) }[location.hash] || 'hike';
   document.body.dataset.view = view;
   for (const a of $$('nav a')) a.toggleAttribute('aria-current', a.dataset.to === view);
+  drawBriefs();
   scrollTo(0, 0);
   listeners.forEach(f => f());
 }

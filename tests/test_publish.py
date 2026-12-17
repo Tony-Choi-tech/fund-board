@@ -240,6 +240,46 @@ class Publish(unittest.TestCase):
         self.assertIn('표시 열쇠', got['refused'])
         self.assertEqual(got['kept'], 1)
 
+    @unittest.skipUnless(NODE, 'node가 있을 때만 돌린다')
+    def test_summaries_come_from_the_private_twin(self):
+        self.put(*(Item('kised', '가기관', f'{n} 공고', f'https://a.kr/{n}', 'gov', 'date', due='2099-01-01') for n in (1, 2, 3)), at='2026-12-01T09:00')
+        made = publish.data(self.db)
+        made['status']['marks'] = {'repo': 'me/board-marks', 'token': 'github_pat_x'}
+        far = {'marks.json': {'marks': {}, 'kept': {}, 'companies': [{'id': 1, 'name': '가', 'region': '서울', 'founded': '', 'trades': [], 'words': '', 'avoid': '', 'also': []}]},
+               'summaries.json': {'spent': {}, 'items': {'https://a.kr/1': {'line': '하나', 'area': {'only': ['부산']}}, 'https://a.kr/2': {'line': '둘', 'area': {'only': ['서울', '경기']}},
+                                                         'https://a.kr/3': {'fails': 1, 'error': '안 됨'}}},
+               'bodies.json': {'https://a.kr/1': '본문 하나'}}
+        got = node("""import { readFileSync } from 'node:fs';
+            const { data, key, far } = JSON.parse(readFileSync(0, 'utf8')), box = { key }, out = {};
+            globalThis.localStorage = { getItem: k => box[k] ?? null, setItem: (k, v) => { box[k] = v; } };
+            const raw = Buffer.from(key, 'base64url'), iv = new Uint8Array(12);
+            globalThis.fetch = async (url, how) => {
+              if (url === 'data.bin') {
+                const packed = await new Response(new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+                const k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+                return { ok: true, arrayBuffer: async () => new Uint8Array(Buffer.concat([iv, Buffer.from(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, packed))])).buffer };
+              }
+              const doc = far[url.split('/contents/')[1]];
+              if (!doc) return { ok: false, status: doc === null ? 500 : 404 };
+              return { ok: true, status: 200, json: async () => how.headers.Accept.includes('raw') ? doc : { content: Buffer.from(JSON.stringify(doc)).toString('base64'), sha: '1' } };
+            };
+            const { ask } = await import('./local.js');
+            const see = async () => (await ask('/api/items?company=1')).items.map(i => [i.brief?.line ?? null, i.away]);
+            out.first = await see();
+            const id = (await ask('/api/items?company=1')).items.map(i => i.id);
+            out.body = [await ask('/api/body', { id: id[0] }), await ask('/api/body', { id: id[1] })];
+            far['summaries.json'] = null;  // 잠깐 못 읽어도 먼저 읽은 요약은 그대로 보인다
+            out.broken = await see();
+            out.why = (await ask('/api/status')).unread;
+            delete far['summaries.json'];
+            out.none = await see();
+            console.log(JSON.stringify(out));""", {'data': made, 'key': KEY, 'far': far})
+        self.assertEqual(got['first'], [['하나', True], ['둘', False], [None, False]])
+        self.assertEqual(got['body'], [{'text': '본문 하나'}, {'text': ''}])
+        self.assertEqual(got['broken'], got['first'])
+        self.assertIn('요약을 읽지 못함', got['why'])
+        self.assertEqual(got['none'], [[None, False]] * 3)
+
     def test_private_sources_stay_on_this_pc(self):
         names = {s['id'] for s in publish.data(self.db)['status']['sources']}
         self.assertFalse(names & {'platum', 'wowtale', 'venturesquare', 'startuprecipe'})
