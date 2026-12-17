@@ -19,6 +19,12 @@ function hits(words, item) {
 
 export const foundWords = (item, company) => hits(company.words, item);
 
+/** 제목에 있는 빼는 낱말. 소상공인과 중소기업을 함께 받는 사업은 '소상공인'으로 빼지 않는다. */
+function avoided(words, title) {
+  const both = /중소기업|스타트업|벤처/.test(title.replaceAll('중소벤처기업부', ''));
+  return hits(words, { title }).filter(w => !(w === '소상공인' && both));
+}
+
 function never(item) {
   const { title } = item, target = item.target || '';
   if (!/지원사업|(?:참여|참가|채용)\s*기업/.test(title)) {
@@ -39,7 +45,7 @@ export function foldReason(item, company, today, rules) {
   const { title } = item, target = item.target || '';
   const reason = never(item);
   if (reason && !company.also.includes(reason)) return reason;
-  const avoid = hits(company.avoid, item);
+  const avoid = avoided(company.avoid, title);
   if (avoid.length) return `빼는 낱말: ${avoid[0]}`;
 
   const where = [item.region || '', title.match(/^\s*\[([^\]]*)\]/)?.[1] || '', item.source === 'sba' ? '서울' : ''].join(' ');

@@ -244,7 +244,7 @@ def settle(doc, entry, r, body, month, rate=1):
 def blank(doc, i, at):
     was = doc['items'].get(i['url'], {})
     same = (was.get('title'), was.get('due')) == (i['title'], i['due'])
-    return {'title': i['title'], 'org': i['org'], 'due': i['due'], 'at': at, 'fails': was.get('fails', 0) if same else 0}
+    return {'title': i['title'], 'org': i['org'], 'due': i['due'], 'at': at, 'fails': 0, **({k: was[k] for k in ('fails', 'judge', 'skip', 'why') if k in was} if same else {})}
 
 
 def spent(doc, month):
@@ -252,10 +252,11 @@ def spent(doc, month):
     return doc['spent'].get(month, 0) + doc.get('batch', {}).get('held', 0)
 
 
-def choose(path, done, at, known=None, out=lambda i: i['hidden']):
+def choose(path, done, at, known=None, out=lambda i: i['hidden'], judged=None):
     """요약할 공고: 켠 출처, 마감 전, 회사 하나에라도 맞음, 제외하지 않음, 아직 요약하지 않음. 마감이 가까운 순서.
 
-    known(회사들)과 out(제외했는지)을 주지 않으면 이 DB에 저장된 것을 쓴다."""
+    known(회사들)과 out(제외했는지)을 주지 않으면 이 DB에 저장된 것을 쓴다.
+    judged(지금 조건의 표시)를 주면 그 조건으로 아직 가리지 않은 공고도 넣고, 가려서 버린 공고는 뺀다."""
     today, found, hidden = date.fromisoformat(at[:10]), {}, set()
     with closing(open_db(path)) as db:
         for c in known or companies(db):
@@ -266,7 +267,8 @@ def choose(path, done, at, known=None, out=lambda i: i['hidden']):
                     found[i['url']] = i
     old = lambda i: done.get(i['url'], {})
     same = lambda i: (old(i).get('title'), old(i).get('due')) == (i['title'], i['due'])
-    return sorted((i for u, i in found.items() if u not in hidden and not (same(i) and ('line' in old(i) or old(i).get('fails', 0) >= TRIES))),
+    over = lambda i: 'line' in old(i) or old(i).get('fails', 0) >= TRIES or judged and old(i).get('skip')
+    return sorted((i for u, i in found.items() if u not in hidden and not (same(i) and over(i) and (not judged or old(i).get('judge') == judged))),
                   key=lambda i: i['due'])
 
 
@@ -280,15 +282,15 @@ def keep(file, doc):
     os.replace(new, file)
 
 
-def run(chosen, file, client, at, read=fetch, papers=None, open_paper=paper_text):
-    """한 건 끝날 때마다 저장한다. 도중에 멈춰도 쓴 돈과 요약이 남는다. (주소별로 읽은 본문, 멈춘 까닭)을 돌려준다."""
+def run(chosen, file, client, at, read=fetch, papers=None, open_paper=paper_text, known=()):
+    """known은 이미 읽은 {주소: 본문}. 한 건 끝날 때마다 저장한다. 도중에 멈춰도 쓴 돈과 요약이 남는다. (주소별로 읽은 본문, 멈춘 까닭)을 돌려준다."""
     doc, month, bodies, lost = load(file), at[:7], {}, 0
     for i in chosen:
-        if i['source'] in PAPERS and i['url'] not in (papers or {}):
+        if i['source'] in PAPERS and i['url'] not in (papers or {}) and i['url'] not in known:
             continue
         entry = blank(doc, i, at)
         try:
-            body = bodies[i['url']] = paper_body(i, papers[i['url']], open_paper) if i['source'] in PAPERS else kstartup_body(read(i['url']))
+            body = bodies[i['url']] = known[i['url']] if i['url'] in known else paper_body(i, papers[i['url']], open_paper) if i['source'] in PAPERS else kstartup_body(read(i['url']))
             if not client:
                 continue
             if spent(doc, month) + worst(body) > MONTH_LIMIT:

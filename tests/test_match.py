@@ -73,6 +73,10 @@ class Fold(unittest.TestCase):
 
     def test_own_settings(self):
         self.assertEqual(fold('메타버스 기업 모집', BEAUTY), '빼는 낱말: 메타버스')
+        only = {**BEAUTY, 'avoid': '소상공인, 특강'}
+        self.assertEqual(fold('중소벤처기업부 소상공인 자금', only), '빼는 낱말: 소상공인')
+        self.assertEqual(fold('중소기업ㆍ소상공인 자금', only), '')
+        self.assertEqual(fold('기업 모집', only, summary='특강도 있음'), '')  # 제목만 본다
         self.assertEqual(fold('운영기관 모집 공고', BEAUTY), '')
 
 

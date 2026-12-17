@@ -14,9 +14,9 @@ from unittest import mock
 
 import anthropic
 
-from app import auto
+from app import auto, sift
 from app.store import Item, open_db, save
-from tests.test_summary import AT, PAGE, client
+from tests.test_summary import ANSWER, AT, PAGE, client
 
 
 class GitHub(BaseHTTPRequestHandler):
@@ -99,13 +99,13 @@ class Auto(unittest.TestCase):
     def test_forty_at_a_time_then_the_rest(self):
         self.notices(*((n, f'모집 {n}번째 공고') for n in range(45)))
         self.work()
-        self.assertEqual(len(self.get('summaries.json')['items']), 40)
+        self.assertEqual(sum('line' in e for e in self.get('summaries.json')['items'].values()), 40)
         self.work()
         self.assertEqual(len(self.get('bodies.json')), 45)
 
     def test_month_limit_is_kept_in_the_store(self):
         self.notices((1, '모집'))
-        self.put('summaries.json', {'spent': {'2026-12': 29.95}, 'items': {}})
+        self.put('summaries.json', {'spent': {'2026-12': 29.99}, 'items': {}})
         ai = client()
         self.assertIn('30달러', self.work(ai))
         ai.messages.create.assert_not_called()
@@ -127,10 +127,11 @@ class Auto(unittest.TestCase):
         jobs.results.return_value = [Made(custom_id='1', result=Made(type='expired')), Made(custom_id='0', result=Made(type='succeeded', message=reply))]
         ai.messages.batches = jobs
         self.assertIn('배치로 2건 맡김', self.work(ai))
-        self.assertEqual(list(self.get('summaries.json')['items']), ['https://k/3'])  # 급한 것만 바로
-        one = self.get('summaries.json')['spent']['2026-12']
+        self.assertEqual([u for u, e in self.get('summaries.json')['items'].items() if 'line' in e], ['https://k/3'])  # 급한 것만 바로
+        one = (5000 * 4 + 1000 * 20) / 1e6
+        self.assertAlmostEqual(self.get('summaries.json')['spent']['2026-12'], one + 3 * (5000 * .1 + 1000 * .5) / 1e6)
         self.assertIn('기다리는 것 2건', self.work(ai))
-        self.assertEqual((jobs.create.call_count, ai.messages.create.call_count), (1, 1))  # 기다리는 동안 다시 맡기지 않는다
+        self.assertEqual((jobs.create.call_count, ai.messages.create.call_count), (1, 4))  # 기다리는 동안 다시 맡기지 않는다
         self.assertGreater(self.get('summaries.json')['batch']['held'], 0)
         jobs.retrieve.side_effect = anthropic.APIConnectionError(request=None)
         self.assertIn('기다리는 것 2건', self.work(ai))
@@ -140,9 +141,54 @@ class Auto(unittest.TestCase):
         doc = self.get('summaries.json')
         self.assertIn('line', doc['items']['https://k/1'])
         self.assertIn('기업당 최대', self.get('bodies.json')['https://k/1'])
-        self.assertAlmostEqual(doc['spent']['2026-12'], one * 1.5)
+        self.assertAlmostEqual(doc['spent']['2026-12'], one * 1.5 + .003)
         self.assertEqual(doc['batch']['id'], 'b2')  # 시간이 지난 것은 다시 맡긴다
         self.assertEqual([w['url'] for w in self.get('batch.json').values()], ['https://k/2'])
+
+    def sifter(self, **verdicts):
+        """제목에 든 말에 따라 다르게 답하는 Haiku. 나머지는 남긴다."""
+        ai = client()
+        reply = lambda doc: client(doc).messages.create.return_value
+        def answer(model, messages, **_):
+            if model != sift.MODEL:
+                return reply(ANSWER)
+            title = messages[0]['content'].split('제목: ')[1].split('\n')[0]
+            return reply({'verdict': '통과', 'fit': '맞음', 'quote': '', 'why': '', 'fit_why': '', **next((v for k, v in verdicts.items() if k in title), {})})
+        ai.messages.create.side_effect = answer
+        ai.opus = lambda: sum(c.kwargs['model'] != sift.MODEL for c in ai.messages.create.call_args_list)
+        return ai
+
+    def test_cheap_model_drops_notices_before_the_summary(self):
+        self.notices((1, '좋은 모집'), (2, '부산 모집'), (3, '지어낸 모집'), (4, '강연 모집'), (5, '강연 데모데이 모집'))
+        talk = {'fit': '아님', 'fit_why': '강연임'}
+        ai = self.sifter(부산={'verdict': '탈락', 'quote': '본사가 부산인 곳만', 'why': '부산만 됨'}, 지어낸={'verdict': '탈락', 'quote': '공고에 없는 말', 'why': '틀림'}, 강연=talk)
+        self.assertIn('새로 가린 공고 5건 가운데 2건 버림', self.work(ai))
+        doc = self.get('summaries.json')
+        self.assertEqual({u[-1]: e['skip'] for u, e in doc['items'].items()}, {'1': '', '2': '자격', '3': '', '4': '관심', '5': ''})
+        self.assertEqual((ai.opus(), len(self.get('bodies.json'))), (3, 3))
+        calls = ai.messages.create.call_count
+        self.work(ai)
+        self.assertEqual(ai.messages.create.call_count, calls)  # 한 번 가린 것은 다시 묻지 않는다
+
+    def test_new_conditions_sift_again_and_keep_old_summaries(self):
+        self.notices((1, '강연 모집'))
+        self.work(self.sifter())
+        marks = self.get('marks.json')
+        self.put('marks.json', {**marks, 'companies': [{**marks['companies'][0], 'words': '투자'}]})
+        ai, shut = self.sifter(강연={'fit': '아님', 'fit_why': '강연임'}), mock.Mock(side_effect=TimeoutError)
+        self.work(ai, shut)
+        one = self.get('summaries.json')['items']['https://k/1']
+        self.assertEqual((one['skip'], one['line'], ai.opus()), ('관심', ANSWER['line'], 0))
+        shut.assert_not_called()
+
+    def test_same_business_posted_twice_is_summarized_once(self):
+        self.notices((1, '2027년 하늘 인큐베이팅 부산 6기 기업 모집'), (2, '하늘 하늘 인큐베이팅 부산 6기 모집 공고'), (3, '2027년 하늘 인큐베이팅 대구 1기 기업 모집'))
+        ai = self.sifter()
+        self.work(ai)
+        self.assertEqual(sorted(e['skip'] for e in self.get('summaries.json')['items'].values()), ['', '', '같은 공고'])
+        self.notices((4, '하늘 인큐베이팅 대구 1기 모집 수정 공고'))
+        self.work(ai)
+        self.assertEqual(ai.opus(), 2)
 
     def test_a_lost_batch_does_not_block_the_next_one(self):
         self.notices((1, '모집'), due='2026-12-30')

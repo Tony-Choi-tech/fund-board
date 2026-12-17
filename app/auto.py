@@ -1,6 +1,6 @@
 """GitHub에서 공고를 모은 뒤 새 공고를 저절로 요약한다. 설계는 docs/05-요약-설계.md
 
-마감이 이틀 안인 공고는 바로 요약하고, 나머지는 반값인 배치로 맡겨 다음 수집 때 찾아온다(Tony 결정 2026-12-17).
+먼저 값싼 AI가 자격과 관심을 보고 안 맞는 공고를 버린다(sift.py). 남은 것 가운데 마감이 이틀 안인 공고는 바로 요약하고, 나머지는 반값인 배치로 맡겨 다음 수집 때 찾아온다(Tony 결정 2026-12-17).
 회사 조건과 제외 표시는 비공개 저장소의 marks.json에서 읽고, 요약은 같은 곳의 summaries.json에, 읽은 공고 본문은 bodies.json에, 맡겨 둔 공고는 batch.json에 둔다.
 실행 기록은 누구나 볼 수 있다. 건수만 남기고 제목, 주소, 회사 조건은 남기지 않는다.
 쓰는 법: python -m app.auto <DB 파일>
@@ -20,7 +20,8 @@ import anthropic
 from .collect import now
 from .fetch import api_key, fetch
 from .publish import marks_from
-from .summary import MONTH_LIMIT, choose, hand, keep, load, pack, papers_of, run, take
+from . import sift
+from .summary import MONTH_LIMIT, TRIES, choose, hand, keep, load, pack, papers_of, run, take
 
 API = 'https://api.github.com'
 SOON = 2  # 마감까지 이만큼 남았으면 배치를 기다리지 않는다
@@ -105,15 +106,30 @@ def work(path, store, client, at, read=fetch):
             waiting = {}
         keep(file, doc)
         away = {w['url'] for w in waiting.values()}
-        chosen = [i for i in choose(path, doc['items'], at, [{**EMPTY, **c} for c in shared['companies']], hidden) if i['url'] not in away]
+        known = [{**EMPTY, **c} for c in shared['companies']]
+        system = sift.rules(known)
+        fresh = [i for i in choose(path, doc['items'], at, known, hidden, sift.stamp(system)) if i['url'] not in away][:sift.MOST]
+        papers = papers_of([i for i in fresh if i['url'] not in bodies], at)
+        texts, seen, stopped = sift.sift(fresh, file, client, at, system, bodies, read, papers)
+        doc = load(file)
+        mine = lambda i: doc['items'].get(i['url'], {})
+        kept = [i for i in fresh if mine(i).get('judge') == sift.stamp(system) and not mine(i)['skip']]
+        same = sift.twins(kept, doc)
+        for url in same:
+            doc['items'][url].update(skip='같은 공고', why='')
+        dropped = sum(bool(mine(i).get('skip')) for i in fresh)
+        keep(file, doc)
+        if fresh:
+            store.write('summaries.json', doc)
+        chosen = [i for i in kept if i['url'] in texts and i['url'] not in same and 'line' not in mine(i) and mine(i)['fails'] < TRIES]
         soon = (date.fromisoformat(at[:10]) + timedelta(SOON)).isoformat()
         hurry, rest = [i for i in chosen[:MOST] if i['due'][:10] <= soon], [i for i in chosen[:MOST] if i['due'][:10] > soon]
         if 'batch' in doc:  # 배치는 한 번에 하나만 맡긴다
             rest = []
-        made, stopped, papers, sent = 0, '', papers_of(hurry + rest, at), {}
-        for n in range(0, len(hurry), STEP):
+        made, sent = 0, {}
+        for n in range(0, 0 if stopped else len(hurry), STEP):
             some = hurry[n:n + STEP]
-            got, stopped = run(some, file, client, at, read, papers)
+            got, stopped = run(some, file, client, at, known=texts)
             doc = load(file)
             done = [i['url'] for i in some if i['url'] in got and 'line' in doc['items'].get(i['url'], {})]
             made += len(done)
@@ -123,11 +139,8 @@ def work(path, store, client, at, read=fetch):
             if stopped:
                 break
         for n in range(0, 0 if stopped else len(rest), STEP):
-            got, stopped = run(rest[n:n + STEP], file, None, at, read, papers)  # 본문만 읽는다
-            doc = load(file)
-            if not pack(doc, rest[n:n + STEP], got, at, sent):
+            if not pack(doc, rest[n:n + STEP], texts, at, sent):
                 stopped = f'이번 달 한도 {MONTH_LIMIT}달러에 닿아 요약을 멈춤'
-            if stopped:
                 break
         if sent:
             store.write('batch.json', sent)  # 먼저 적어 둬야 맡긴 뒤 끊겨도 무엇을 맡겼는지 안다
@@ -137,7 +150,7 @@ def work(path, store, client, at, read=fetch):
                 sent, stopped = {}, f'배치를 맡기지 못함: {e}'
         if rest:
             store.write('summaries.json', doc)
-    return f"요약할 공고 {len(chosen)}건 가운데 {made}건 요약, 배치로 {len(sent)}건 맡김, 맡긴 것 {len(found or {})}건 찾아옴, 아직 기다리는 것 {len(waiting)}건, 이번 달 쓴 돈 {doc['spent'].get(at[:7], 0):.2f}달러" + (f", 멈춤({stopped.split(':')[0]})" if stopped else '')
+    return f"새로 가린 공고 {seen}건 가운데 {dropped}건 버림, 요약할 공고 {len(chosen)}건 가운데 {made}건 요약, 배치로 {len(sent)}건 맡김, 맡긴 것 {len(found or {})}건 찾아옴, 아직 기다리는 것 {len(waiting)}건, 이번 달 쓴 돈 {doc['spent'].get(at[:7], 0):.2f}달러" + (f", 멈춤({stopped.split(':')[0]})" if stopped else '')
 
 
 def main():

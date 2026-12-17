@@ -60,6 +60,12 @@ def found_words(item, company):
     return _hits(company['words'], item)
 
 
+def _avoided(words, title):
+    """제목에 있는 빼는 낱말. 소상공인과 중소기업을 함께 받는 사업은 '소상공인'으로 빼지 않는다."""
+    both = re.search(r'중소기업|스타트업|벤처', title.replace('중소벤처기업부', ''))
+    return [w for w in _hits(words, {'title': title}) if not (w == '소상공인' and both)]
+
+
 def _never(item):
     title = item['title']
     if not re.search(r'지원사업|(?:참여|참가|채용)\s*기업', title):
@@ -88,7 +94,7 @@ def fold_reason(item, company, today):
     reason = _never(item)
     if reason and reason not in company['also']:
         return reason
-    avoid = _hits(company['avoid'], item)
+    avoid = _avoided(company['avoid'], title)
     if avoid:
         return f'빼는 낱말: {avoid[0]}'
 

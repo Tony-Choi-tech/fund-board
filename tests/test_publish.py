@@ -22,12 +22,12 @@ ROOT = Path(__file__).parent.parent
 NODE = shutil.which('node')
 KEY = base64.urlsafe_b64encode(bytes(range(32))).decode().rstrip('=')
 TITLES = ['운영 파트너 모집', '[경남] 원스톱 지원센터', '[서울ㆍ경기] 창업 지원', '청년 채용 지원사업 참여기업 모집', '직원 채용', '용역 입찰 공고', '창업중심대학 주관기관 모집',
-          '멘토 모집', 'Startup Korea Special Visa', '통합공고', '전통시장 활성화 지원사업', '중소기업·소상공인 AI 바우처', '2027 코스모프로프 전시회', '메타버스 기업 모집',
+          '멘토 모집', '중소벤처기업부 소상공인 자금', 'Startup Korea Special Visa', '통합공고', '전통시장 활성화 지원사업', '중소기업·소상공인 AI 바우처', '2027 코스모프로프 전시회', '메타버스 기업 모집',
           '업력 7년 이내 창업기업 모집', '예비창업패키지 모집', '예비·초기 창업기업 모집', 'Daily MAIN 소식', '중소기업 ai바우처', '농식품 바우처', '장애인 창업 컨설팅', '교육생 모집']
 TARGETS = [None, '', '소상공인', '장애인기업', '업력 7년 미만 / 설명', '업력 10년 미만 / 기업만 / 업력 1년 미만', '예비 창업자만 / 설명', '업력 10년 미만 / 개인, 학교만 / 설명', '창업 후 3년 미만 또는 신산업 7년 이내']
 COMPANIES = [check_company(c) for c in (
     {'name': '가'}, {'name': '나', 'region': '서울', 'founded': '2025-05-20', 'trades': ['AI·소프트웨어'], 'words': 'AI, 바우처, (주)'},
-    {'name': '다', 'region': '부산', 'founded': '2016-12-31', 'trades': ['화장품·패션'], 'avoid': '메타버스, C++', 'also': ['운영기관 모집', '입찰']},
+    {'name': '다', 'region': '부산', 'founded': '2016-12-31', 'trades': ['화장품·패션'], 'avoid': '메타버스, C++, 소상공인', 'also': ['운영기관 모집', '입찰']},
     {'name': '라', 'trades': ['소상공인·전통시장'], 'also': list(ALSO)})]
 
 
@@ -246,7 +246,7 @@ class Publish(unittest.TestCase):
         made = publish.data(self.db)
         made['status']['marks'] = {'repo': 'me/board-marks', 'token': 'github_pat_x'}
         far = {'marks.json': {'marks': {}, 'kept': {}, 'companies': [{'id': 1, 'name': '가', 'region': '서울', 'founded': '', 'trades': [], 'words': '', 'avoid': '', 'also': []}]},
-               'summaries.json': {'spent': {}, 'items': {'https://a.kr/1': {'line': '하나', 'area': {'only': ['부산']}}, 'https://a.kr/2': {'line': '둘', 'area': {'only': ['서울', '경기']}},
+               'summaries.json': {'spent': {}, 'items': {'https://a.kr/1': {'line': '하나', 'area': {'only': ['부산']}}, 'https://a.kr/2': {'line': '둘', 'area': {'only': ['서울', '경기']}, 'judge': 'a', 'skip': '관심', 'why': '강연임'},
                                                          'https://a.kr/3': {'fails': 1, 'error': '그림 공고', 'picture': True}}},
                'bodies.json': {'https://a.kr/1': '본문 하나'}}
         got = node("""import { readFileSync } from 'node:fs';
@@ -264,7 +264,7 @@ class Publish(unittest.TestCase):
               return { ok: true, status: 200, json: async () => how.headers.Accept.includes('raw') ? doc : { content: Buffer.from(JSON.stringify(doc)).toString('base64'), sha: '1' } };
             };
             const { ask } = await import('./local.js');
-            const see = async () => (await ask('/api/items?company=1')).items.map(i => [i.brief?.line ?? null, i.away, i.picture]);
+            const see = async () => (await ask('/api/items?company=1')).items.map(i => [i.brief?.line ?? null, i.away, i.picture, i.fold]);
             out.first = await see();
             const id = (await ask('/api/items?company=1')).items.map(i => i.id);
             out.body = [await ask('/api/body', { id: id[0] }), await ask('/api/body', { id: id[1] })];
@@ -274,11 +274,11 @@ class Publish(unittest.TestCase):
             delete far['summaries.json'];
             out.none = await see();
             console.log(JSON.stringify(out));""", {'data': made, 'key': KEY, 'far': far})
-        self.assertEqual(got['first'], [['하나', True, False], ['둘', False, False], [None, False, True]])
+        self.assertEqual(got['first'], [['하나', True, False, ''], ['둘', False, False, 'AI가 거름: 강연임'], [None, False, True, '']])
         self.assertEqual(got['body'], [{'text': '본문 하나'}, {'text': ''}])
         self.assertEqual(got['broken'], got['first'])
         self.assertIn('요약을 읽지 못함', got['why'])
-        self.assertEqual(got['none'], [[None, False, False]] * 3)
+        self.assertEqual(got['none'], [[None, False, False, '']] * 3)
 
     def test_private_sources_stay_on_this_pc(self):
         names = {s['id'] for s in publish.data(self.db)['status']['sources']}
