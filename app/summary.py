@@ -27,6 +27,7 @@ from .store import companies, items, open_db
 ROOT = Path(__file__).parent.parent
 MODEL = 'claude-opus-5-5'
 PRICE_IN, PRICE_OUT = 4 / 1e6, 20 / 1e6  # 토큰 하나 값(달러). 모델을 바꾸면 같이 바꾼다
+BATCH = 0.5  # 배치로 맡기면 반값
 MAX_OUT = 8000
 MONTH_LIMIT = 30  # 달러. Tony 결정 2026-12-17
 TRIES = 4
@@ -223,14 +224,32 @@ def worst(body):
 
 # ── 요약하기 ────────────────────────────────────────────
 
-def ask(client, item, body):
-    """(AI가 낸 글, 든 돈). 쓸 수 없는 답이면 빈 글이다. 돈은 어느 쪽이든 든다."""
-    r = client.messages.create(
-        model=MODEL, max_tokens=MAX_OUT, system=SYSTEM,
-        output_config={'effort': 'medium', 'format': {'type': 'json_schema', 'schema': SCHEMA}},
-        messages=[{'role': 'user', 'content': f"제목: {item['title']}\n기관: {item['org']}\n\n<공고>\n{body}\n</공고>"}])
-    # 거절(refusal)이나 길이 초과면 '요약 없음'으로 둔다
-    return next((b.text for b in r.content if b.type == 'text'), '') if r.stop_reason == 'end_turn' else '', cost(r.usage)
+def request(item, body):
+    return {'model': MODEL, 'max_tokens': MAX_OUT, 'system': SYSTEM,
+            'output_config': {'effort': 'medium', 'format': {'type': 'json_schema', 'schema': SCHEMA}},
+            'messages': [{'role': 'user', 'content': f"제목: {item['title']}\n기관: {item['org']}\n\n<공고>\n{body}\n</공고>"}]}
+
+
+def settle(doc, entry, r, body, month, rate=1):
+    """AI가 낸 답의 값을 적고, 검사한 요약을 entry에 담는다. 쓸 수 없는 답이면 ValueError. 돈은 어느 쪽이든 든다."""
+    paid = cost(r.usage) * rate
+    doc['spent'][month] = doc['spent'].get(month, 0) + paid
+    entry['paid'] = round(paid, 4)
+    answer = next((b.text for b in r.content if b.type == 'text'), '') if r.stop_reason == 'end_turn' else ''  # 거절(refusal)이나 길이 초과면 '요약 없음'으로 둔다
+    if not answer:
+        raise ValueError('AI가 답을 끝내지 못함')
+    entry.update(check(json.loads(answer), body, entry['due']))
+
+
+def blank(doc, i, at):
+    was = doc['items'].get(i['url'], {})
+    same = (was.get('title'), was.get('due')) == (i['title'], i['due'])
+    return {'title': i['title'], 'org': i['org'], 'due': i['due'], 'at': at, 'fails': was.get('fails', 0) if same else 0}
+
+
+def spent(doc, month):
+    """이번 달 쓴 돈과, 맡겨 두고 아직 값을 모르는 배치의 가장 큰 값."""
+    return doc['spent'].get(month, 0) + doc.get('batch', {}).get('held', 0)
 
 
 def choose(path, done, at, known=None, out=lambda i: i['hidden']):
@@ -267,21 +286,14 @@ def run(chosen, file, client, at, read=fetch, papers=None, open_paper=paper_text
     for i in chosen:
         if i['source'] in PAPERS and i['url'] not in (papers or {}):
             continue
-        was = doc['items'].get(i['url'], {})
-        same = (was.get('title'), was.get('due')) == (i['title'], i['due'])
-        entry = {'title': i['title'], 'org': i['org'], 'due': i['due'], 'at': at, 'fails': was.get('fails', 0) if same else 0}
+        entry = blank(doc, i, at)
         try:
             body = bodies[i['url']] = paper_body(i, papers[i['url']], open_paper) if i['source'] in PAPERS else kstartup_body(read(i['url']))
             if not client:
                 continue
-            if doc['spent'].get(month, 0) + worst(body) > MONTH_LIMIT:
+            if spent(doc, month) + worst(body) > MONTH_LIMIT:
                 return bodies, f'이번 달 한도 {MONTH_LIMIT}달러에 닿아 요약을 멈춤'
-            answer, paid = ask(client, i, body)
-            doc['spent'][month] = doc['spent'].get(month, 0) + paid
-            entry['paid'] = round(paid, 4)
-            if not answer:
-                raise ValueError('AI가 답을 끝내지 못함')
-            entry.update(check(json.loads(answer), body, i['due']))
+            settle(doc, entry, client.messages.create(**request(i, body)), body, month)
             lost = 0
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError, anthropic.RateLimitError, anthropic.BadRequestError) as e:
             return bodies, f'API가 받아 주지 않음: {e.message}'  # 열쇠나 크레딧 문제라 다음 공고도 같다. 크레딧이 떨어지면 BadRequestError로 온다
@@ -295,6 +307,50 @@ def run(chosen, file, client, at, read=fetch, papers=None, open_paper=paper_text
         doc['items'][i['url']] = entry
         keep(file, doc)
     return bodies, ''
+
+
+# ── 배치: 반값으로 맡기고 다음 수집 때 찾아온다 ─────────
+
+def pack(doc, chosen, bodies, at, waiting):
+    """읽은 공고를 한도 안에서 waiting에 담는다. 한도에 닿으면 False."""
+    for i in chosen:
+        if i['url'] in bodies:
+            held = sum(worst(w['body']) for w in waiting.values()) + worst(bodies[i['url']])
+            if spent(doc, at[:7]) + held * BATCH > MONTH_LIMIT:
+                return False
+            waiting[str(len(waiting))] = {'url': i['url'], 'entry': blank(doc, i, at), 'body': bodies[i['url']]}
+    return True
+
+
+def hand(client, doc, waiting):
+    made = client.messages.batches.create(requests=[{'custom_id': k, 'params': request(w['entry'], w['body'])} for k, w in waiting.items()])
+    doc['batch'] = {'id': made.id, 'held': sum(worst(w['body']) for w in waiting.values()) * BATCH}
+
+
+def take(client, doc, waiting, at):
+    """다 된 배치를 찾아와 doc에 적는다. {주소: 본문}을 돌려주고, 아직이면 None."""
+    try:
+        if client.messages.batches.retrieve(doc['batch']['id']).processing_status != 'ended':
+            return None
+        results = list(client.messages.batches.results(doc['batch']['id']))
+    except anthropic.NotFoundError:  # 없어진 배치를 끝없이 기다리지 않는다
+        results = []
+    del doc['batch']
+    for x in results:
+        if not (w := waiting.get(x.custom_id)):
+            continue
+        entry, kind = w['entry'], x.result.type
+        try:
+            if kind == 'succeeded':
+                settle(doc, entry, x.result.message, w['body'], at[:7], BATCH)
+            elif kind == 'errored' and x.result.error.error.type == 'invalid_request_error':
+                raise ValueError('AI가 요청을 받지 않음')
+            else:  # 시간이 지났거나 AI 쪽이 잠깐 안 된 것은 값이 없고 공고 탓도 아니다. 다시 맡긴다
+                continue
+        except ValueError as e:
+            entry.update(fails=entry['fails'] + 1, error=str(e)[:200], picture=False)
+        doc['items'][w['url']] = entry
+    return {w['url']: w['body'] for w in waiting.values() if 'line' in doc['items'].get(w['url'], {})}
 
 
 # ── 시험 결과를 원문과 견주는 화면 ──────────────────────

@@ -1,6 +1,7 @@
 """GitHub에서 공고를 모은 뒤 새 공고를 저절로 요약한다. 설계는 docs/05-요약-설계.md
 
-회사 조건과 제외 표시는 비공개 저장소의 marks.json에서 읽고, 요약은 같은 곳의 summaries.json에, 읽은 공고 본문은 bodies.json에 둔다.
+마감이 이틀 안인 공고는 바로 요약하고, 나머지는 반값인 배치로 맡겨 다음 수집 때 찾아온다(Tony 결정 2026-12-17).
+회사 조건과 제외 표시는 비공개 저장소의 marks.json에서 읽고, 요약은 같은 곳의 summaries.json에, 읽은 공고 본문은 bodies.json에, 맡겨 둔 공고는 batch.json에 둔다.
 실행 기록은 누구나 볼 수 있다. 건수만 남기고 제목, 주소, 회사 조건은 남기지 않는다.
 쓰는 법: python -m app.auto <DB 파일>
 """
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import urllib.error
 import urllib.request
+from datetime import date, timedelta
 from pathlib import Path
 
 import anthropic
@@ -18,9 +20,10 @@ import anthropic
 from .collect import now
 from .fetch import api_key, fetch
 from .publish import marks_from
-from .summary import choose, keep, load, papers_of, run
+from .summary import MONTH_LIMIT, choose, hand, keep, load, pack, papers_of, run, take
 
 API = 'https://api.github.com'
+SOON = 2  # 마감까지 이만큼 남았으면 배치를 기다리지 않는다
 MOST = 40  # 한 번에 요약할 건수. 남은 것은 다음 수집 때 한다
 STEP = 10  # 이만큼 요약할 때마다 저장소에 올린다. 도중에 끊겨도 쓴 돈과 요약이 남는다
 EMPTY = {'region': '', 'founded': '', 'trades': [], 'words': '', 'avoid': '', 'also': []}
@@ -86,12 +89,30 @@ def work(path, store, client, at, read=fetch):
     with tempfile.TemporaryDirectory() as box:
         file = Path(box) / 's.json'
         doc = store.read('summaries.json') or load(file)
+        left = 'batch' in doc
+        waiting, found = (store.read('batch.json') or {}) if left else {}, {}
+        if left:
+            try:
+                found = take(client, doc, waiting, at)
+            except (OSError, anthropic.APIError):  # 잠깐 끊긴 것이면 다음 수집 때 다시 찾는다
+                found = None
         tidy(doc, bodies, marks, at)
+        if found is not None:
+            bodies.update({url: text for url, text in found.items() if url in doc['items']})
+            if left:
+                store.write('bodies.json', bodies)
+                store.write('summaries.json', doc)  # 쓴 돈과 '맡겨 둔 것 없음'이 함께 적혀야 같은 배치를 두 번 세지 않는다
+            waiting = {}
         keep(file, doc)
-        chosen = choose(path, doc['items'], at, [{**EMPTY, **c} for c in shared['companies']], hidden)
-        made, stopped, papers = 0, '', papers_of(chosen[:MOST], at)
-        for n in range(0, min(MOST, len(chosen)), STEP):
-            some = chosen[n:min(n + STEP, MOST)]
+        away = {w['url'] for w in waiting.values()}
+        chosen = [i for i in choose(path, doc['items'], at, [{**EMPTY, **c} for c in shared['companies']], hidden) if i['url'] not in away]
+        soon = (date.fromisoformat(at[:10]) + timedelta(SOON)).isoformat()
+        hurry, rest = [i for i in chosen[:MOST] if i['due'][:10] <= soon], [i for i in chosen[:MOST] if i['due'][:10] > soon]
+        if 'batch' in doc:  # 배치는 한 번에 하나만 맡긴다
+            rest = []
+        made, stopped, papers, sent = 0, '', papers_of(hurry + rest, at), {}
+        for n in range(0, len(hurry), STEP):
+            some = hurry[n:n + STEP]
             got, stopped = run(some, file, client, at, read, papers)
             doc = load(file)
             done = [i['url'] for i in some if i['url'] in got and 'line' in doc['items'].get(i['url'], {})]
@@ -101,7 +122,22 @@ def work(path, store, client, at, read=fetch):
             store.write('bodies.json', bodies)
             if stopped:
                 break
-    return f"요약할 공고 {len(chosen)}건 가운데 {made}건 요약, 이번 달 쓴 돈 {doc['spent'].get(at[:7], 0):.2f}달러" + (f", 멈춤({stopped.split(':')[0]})" if stopped else '')
+        for n in range(0, 0 if stopped else len(rest), STEP):
+            got, stopped = run(rest[n:n + STEP], file, None, at, read, papers)  # 본문만 읽는다
+            doc = load(file)
+            if not pack(doc, rest[n:n + STEP], got, at, sent):
+                stopped = f'이번 달 한도 {MONTH_LIMIT}달러에 닿아 요약을 멈춤'
+            if stopped:
+                break
+        if sent:
+            store.write('batch.json', sent)  # 먼저 적어 둬야 맡긴 뒤 끊겨도 무엇을 맡겼는지 안다
+            try:
+                hand(client, doc, sent)
+            except (OSError, anthropic.APIError) as e:
+                sent, stopped = {}, f'배치를 맡기지 못함: {e}'
+        if rest:
+            store.write('summaries.json', doc)
+    return f"요약할 공고 {len(chosen)}건 가운데 {made}건 요약, 배치로 {len(sent)}건 맡김, 맡긴 것 {len(found or {})}건 찾아옴, 아직 기다리는 것 {len(waiting)}건, 이번 달 쓴 돈 {doc['spent'].get(at[:7], 0):.2f}달러" + (f", 멈춤({stopped.split(':')[0]})" if stopped else '')
 
 
 def main():

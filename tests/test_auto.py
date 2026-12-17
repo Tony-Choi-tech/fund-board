@@ -9,7 +9,10 @@ import unittest
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace as Made
 from unittest import mock
+
+import anthropic
 
 from app import auto
 from app.store import Item, open_db, save
@@ -63,9 +66,9 @@ class Auto(unittest.TestCase):
     def get(self, name):
         return json.loads(self.hub.files[name])
 
-    def notices(self, *found):
+    def notices(self, *found, due='2026-12-19'):
         with closing(open_db(self.db)) as db:
-            save(db, [Item('kstartup', '기관', title, f'https://k/{n}', 'gov', 'date', due='2026-12-20') for n, title in found], AT)
+            save(db, [Item('kstartup', '기관', title, f'https://k/{n}', 'gov', 'date', due=due) for n, title in found], AT)
 
     def work(self, ai=None, read=lambda url: PAGE):
         return auto.work(self.db, auto.Store('a/b-marks', 't'), ai or client(), AT, read)
@@ -113,6 +116,52 @@ class Auto(unittest.TestCase):
         self.assertIn('세 번 끊김', self.work(read=read))
         self.assertEqual(read.call_count, 3)
         self.assertEqual({e['fails'] for e in self.get('summaries.json')['items'].values()}, {0})
+
+    def test_notices_with_time_left_go_by_batch_at_half_price(self):
+        self.notices((1, '모집'), (2, '둘째 모집'), due='2026-12-20')
+        self.notices((3, '급한 모집'))
+        ai = client()
+        reply, jobs = ai.messages.create.return_value, mock.Mock()
+        jobs.create.return_value = Made(id='b1')
+        jobs.retrieve.return_value = Made(processing_status='in_progress')
+        jobs.results.return_value = [Made(custom_id='1', result=Made(type='expired')), Made(custom_id='0', result=Made(type='succeeded', message=reply))]
+        ai.messages.batches = jobs
+        self.assertIn('배치로 2건 맡김', self.work(ai))
+        self.assertEqual(list(self.get('summaries.json')['items']), ['https://k/3'])  # 급한 것만 바로
+        one = self.get('summaries.json')['spent']['2026-12']
+        self.assertIn('기다리는 것 2건', self.work(ai))
+        self.assertEqual((jobs.create.call_count, ai.messages.create.call_count), (1, 1))  # 기다리는 동안 다시 맡기지 않는다
+        self.assertGreater(self.get('summaries.json')['batch']['held'], 0)
+        jobs.retrieve.side_effect = anthropic.APIConnectionError(request=None)
+        self.assertIn('기다리는 것 2건', self.work(ai))
+        jobs.retrieve.side_effect, jobs.retrieve.return_value = None, Made(processing_status='ended')
+        jobs.create.return_value = Made(id='b2')
+        self.assertIn('맡긴 것 1건 찾아옴', self.work(ai))
+        doc = self.get('summaries.json')
+        self.assertIn('line', doc['items']['https://k/1'])
+        self.assertIn('기업당 최대', self.get('bodies.json')['https://k/1'])
+        self.assertAlmostEqual(doc['spent']['2026-12'], one * 1.5)
+        self.assertEqual(doc['batch']['id'], 'b2')  # 시간이 지난 것은 다시 맡긴다
+        self.assertEqual([w['url'] for w in self.get('batch.json').values()], ['https://k/2'])
+
+    def test_a_lost_batch_does_not_block_the_next_one(self):
+        self.notices((1, '모집'), due='2026-12-30')
+        self.put('summaries.json', {'spent': {}, 'items': {}, 'batch': {'id': 'old', 'held': 1}})
+        ai = client()
+        ai.messages.batches = jobs = mock.Mock()
+        jobs.retrieve.return_value = Made(processing_status='ended')
+        jobs.results.return_value = [Made(custom_id='0', result=Made(type='expired'))]
+        jobs.create.return_value = Made(id='new')
+        self.work(ai)
+        self.assertEqual(self.get('summaries.json')['batch']['id'], 'new')
+
+    def test_batch_stays_under_the_month_limit(self):
+        self.notices((1, '모집'), due='2026-12-30')
+        self.put('summaries.json', {'spent': {'2026-12': 29.95}, 'items': {}})
+        ai = client()
+        ai.messages.batches = mock.Mock()
+        self.assertIn('30달러', self.work(ai))
+        ai.messages.batches.create.assert_not_called()
 
     def test_ended_notices_go_unless_marked(self):
         old = lambda n: (f'https://k/{n}', {'title': '가', 'due': '2026-12-01', 'line': '함'})
