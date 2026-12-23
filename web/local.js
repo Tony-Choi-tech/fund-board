@@ -142,7 +142,8 @@ async function push(m, apply) {
       await send(m, doc, sha);
       return adopt(doc);
     } catch (e) {
-      if (![409, 422].includes(e.status) || n > 2) throw e;  // 동료가 같은 순간에 저장했다. 다시 읽어 그 위에 얹는다
+      if (![409, 422].includes(e.status) || n > 3) throw e;  // 동료가 같은 순간에 저장했다. 다시 읽어 그 위에 얹는다
+      await new Promise(r => setTimeout(r, 500 * 2 ** n));  // 요약을 올리는 중에는 같은 저장소라 몇 초씩 어긋난다. 바로 다시 하면 또 어긋난다
     }
   }
 }
