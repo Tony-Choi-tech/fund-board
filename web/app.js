@@ -622,7 +622,7 @@ document.body.classList.toggle('shared', !!shared);
 document.body.classList.toggle('web', !!web);
 route();
 if (web) await web.enter($('#invite'));
-await load().catch(() => {});
+await load().catch(e => { $('#collected').textContent = `공고를 열지 못함: ${e.message}`; });  // 까닭이 안 보이면 빈 화면만 남는다
 if (status.marks && !me) $('#who').showModal();  // 함께 쓰는 화면에서는 누구인지부터 고른다
 watch();
 import('./hike.js').catch(error => {
